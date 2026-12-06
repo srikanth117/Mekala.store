@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import SearchBar from "./SearchBar.jsx";
 import { useAuth } from "../hooks/useAuth.js";
 import { getCurrentDeliveryLocation } from "../services/currentLocationService.js";
@@ -106,10 +107,29 @@ export default function Navbar({ onOpenCart, cartCount, cartTotal }) {
   const location = locations[fulfillment];
   const accountName = user?.displayName || user?.name || "Mekala member";
   const accountPhone = user?.phoneNumber || user?.phone || "";
+  const accountContact = accountPhone || user?.email || "";
+  const isAdminUser = Array.isArray(user?.labels) && user.labels.includes("admin");
+  const currentPathname = typeof window !== "undefined" ? window.location.pathname : "/";
   const accountInitial = accountName === "Mekala member" ? "M" : accountName.trim().charAt(0).toUpperCase();
   const rewardsLeft = rewardProgress?.verifiedPhone
     ? Math.max(0, 3 - rewardProgress.completedOrders)
     : null;
+
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") setMenuOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    const previousOverflow = document.body.style.overflow;
+    if (user) {
+      document.body.style.overflow = "hidden";
+    }
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [menuOpen, user]);
 
   function persistLocationSettings(settings) {
     try {
@@ -361,9 +381,10 @@ export default function Navbar({ onOpenCart, cartCount, cartTotal }) {
           {locationState.error && <p className="location-storage-error" role="status">{locationState.error}</p>}
         </div>
         <nav aria-label="Main navigation" className="primary-nav">
-          <a href="/products"><AccountIcon name="shop" /><span>Shop</span></a>
-          <a href="/my-orders"><AccountIcon name="orders" /><span>Your Orders</span></a>
-          <a href="/rewards"><AccountIcon name="rewards" /><span>Rewards</span></a>
+          <a aria-current={currentPathname.startsWith("/products") || currentPathname.startsWith("/shop") || currentPathname.startsWith("/category/") ? "page" : undefined} href="/products"><AccountIcon name="shop" /><span>Shop</span></a>
+          <a aria-current={currentPathname === "/my-orders" ? "page" : undefined} href="/my-orders"><AccountIcon name="orders" /><span>Your Orders</span></a>
+          <a aria-current={currentPathname === "/rewards" ? "page" : undefined} href="/rewards"><AccountIcon name="rewards" /><span>Rewards</span></a>
+          <a aria-current={currentPathname === "/about" ? "page" : undefined} href="/about"><span>About</span></a>
         </nav>
         <div className="nav-actions">
           <button
@@ -428,7 +449,7 @@ export default function Navbar({ onOpenCart, cartCount, cartTotal }) {
           <a href="/contact">Contact</a>
         </nav>
       )}
-      {menuOpen && user && (
+      {menuOpen && user && typeof document !== "undefined" && createPortal(
         <div className="account-drawer-layer">
           <button
             aria-label="Close account menu"
@@ -450,11 +471,11 @@ export default function Navbar({ onOpenCart, cartCount, cartTotal }) {
                 <span className="account-member-avatar">{accountInitial}</span>
                 <div>
                   <strong>{accountName}</strong>
-                  {accountPhone && <span>{accountPhone}</span>}
+                  {accountContact && <span>{accountContact}</span>}
                 </div>
               </div>
 
-              <a className="account-rewards" href="/rewards">
+              <a className="account-rewards" href="/rewards" onClick={() => setMenuOpen(false)}>
                 <span>YOUR REWARDS</span>
                 <strong>
                   {rewardLoading
@@ -485,8 +506,20 @@ export default function Navbar({ onOpenCart, cartCount, cartTotal }) {
               </div>
 
               <nav aria-label="Account navigation" className="account-drawer-nav">
+                {isAdminUser && (
+                  <a className="account-menu-item is-featured" href="/admin" onClick={() => setMenuOpen(false)}>
+                    <span className="account-menu-icon"><AccountIcon name="shop" /></span>
+                    <span>Admin Dashboard</span>
+                  </a>
+                )}
                 {accountItems.map((item) => item.href ? (
-                  <a className={item.featured ? "account-menu-item is-featured" : "account-menu-item"} href={item.href} key={item.label}>
+                  <a
+                    aria-current={currentPathname === item.href ? "page" : undefined}
+                    className={item.featured || currentPathname === item.href ? "account-menu-item is-featured" : "account-menu-item"}
+                    href={item.href}
+                    key={item.label}
+                    onClick={() => setMenuOpen(false)}
+                  >
                     <span className="account-menu-icon"><AccountIcon name={item.icon} /></span>
                     <span>{item.label}</span>
                   </a>
@@ -513,7 +546,8 @@ export default function Navbar({ onOpenCart, cartCount, cartTotal }) {
               </button>
             </div>
           </aside>
-        </div>
+        </div>,
+        document.body,
       )}
     </header>
   );

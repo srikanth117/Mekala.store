@@ -1,9 +1,10 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import ProductCard from "../components/ProductCard.jsx";
 import Sidebar from "../components/Sidebar.jsx";
 import SearchBar from "../components/SearchBar.jsx";
 import { useCart } from "../hooks/useCart.js";
 import { useProducts } from "../hooks/useProducts.js";
+import { applySeo, buildBreadcrumbJsonLd, getSiteUrl } from "../utils/seo.js";
 
 export default function Products() {
   const params = new URLSearchParams(window.location.search);
@@ -27,8 +28,63 @@ export default function Products() {
     return 0;
   }), [category, query, sort, products]);
 
+  useEffect(() => {
+    const siteUrl = getSiteUrl();
+    const isCategory = category !== "All cuts";
+    const path = isCategory ? `/category/${encodeURIComponent(category)}` : "/products";
+    const title = isCategory
+      ? `Fresh ${category} Cuts | Mekala.Store`
+      : "Shop Goat, Sheep & Mutton Cuts | Mekala.Store";
+    const description = isCategory
+      ? `Browse fresh ${category.toLowerCase()} cuts from Mekala.Store with transparent weights and pricing.`
+      : "Browse fresh goat, sheep, and mutton cuts from Mekala.Store with transparent weights and pricing.";
+
+    applySeo({
+      title,
+      description,
+      path,
+      jsonLd: [
+        buildBreadcrumbJsonLd([
+          { name: "Home", path: "/" },
+          { name: "Shop", path: "/products" },
+          ...(isCategory ? [{ name: category, path }] : []),
+        ], siteUrl),
+        {
+          "@context": "https://schema.org",
+          "@type": "CollectionPage",
+          name: title,
+          description,
+          url: `${siteUrl}${path}`,
+          mainEntity: {
+            "@type": "ItemList",
+            numberOfItems: filteredProducts.length,
+            itemListElement: filteredProducts.slice(0, 12).map((item, index) => ({
+              "@type": "ListItem",
+              position: index + 1,
+              url: `${siteUrl}/product/${encodeURIComponent(item.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, ""))}`,
+              name: item.name,
+            })),
+          },
+        },
+      ],
+    });
+  }, [category, filteredProducts]);
+
   return (
     <section className="content-page">
+      <nav aria-label="Breadcrumb" className="breadcrumbs">
+        <a href="/">Home</a>
+        <span aria-hidden="true">/</span>
+        {category === "All cuts" ? (
+          <span aria-current="page">Shop</span>
+        ) : (
+          <>
+            <a href="/products">Shop</a>
+            <span aria-hidden="true">/</span>
+            <span aria-current="page">{category}</span>
+          </>
+        )}
+      </nav>
       <div className="page-heading">
         <div><p className="eyebrow">MEKALA SHEEP &amp; GOAT BUTCHER</p><h1>{category === "All cuts" ? "Shop the butcher counter" : `${category} cuts`}</h1></div>
         <SearchBar />

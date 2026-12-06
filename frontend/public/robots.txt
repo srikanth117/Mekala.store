@@ -13,4 +13,4 @@ Disallow: /my-offers
 Disallow: /order-tracking
 Disallow: /rewards
 
-Sitemap: https://mekala.store/sitemap.xml
+Sitemap: https://mekala-store.appwrite.network/sitemap.xml

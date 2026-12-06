@@ -3,7 +3,7 @@ import { useCart } from "../hooks/useCart.js";
 import { useProducts } from "../hooks/useProducts.js";
 import ProductCard from "../components/ProductCard.jsx";
 import { formatPrice } from "../utils/formatPrice.js";
-import { applySeo, SITE_URL } from "../utils/seo.js";
+import { applySeo, buildBreadcrumbJsonLd, getSiteUrl } from "../utils/seo.js";
 
 export default function ProductDetails() {
   const { products, error } = useProducts();
@@ -23,28 +23,43 @@ export default function ProductDetails() {
   const otherProducts = useMemo(() => products.filter((item) => item.id !== product?.id).slice(0, 4), [product?.id, products]);
   useEffect(() => {
     if (!product) return;
+    const siteUrl = getSiteUrl();
     const canonicalPath = `/product/${encodeURIComponent(product.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, ""))}`;
     applySeo({
-      title: `${product.name} | Mekala.Store`,
-      description: product.description || `Buy ${product.name} from Mekala.Store. ${product.weight || ""}`,
+      title: `${product.name} (${product.weight}) | Mekala.Store`,
+      description: product.description || `Buy ${product.name} (${product.weight}) from Mekala.Store.`,
       path: canonicalPath,
-      image: product.image || `${SITE_URL}/mekala-logo.png`,
-      jsonLd: {
-        "@context": "https://schema.org",
-        "@type": "Product",
-        name: product.name,
-        description: product.description,
-        image: product.image,
-        sku: product.id,
-        category: product.category,
-        offers: {
-          "@type": "Offer",
-          priceCurrency: "INR",
-          price: product.price,
-          availability: "https://schema.org/InStock",
-          url: `${SITE_URL}${canonicalPath}`,
+      image: product.image || `${siteUrl}/mekala-logo.png`,
+      type: "product",
+      jsonLd: [
+        buildBreadcrumbJsonLd([
+          { name: "Home", path: "/" },
+          { name: "Shop", path: "/products" },
+          { name: product.category, path: `/category/${encodeURIComponent(product.category)}` },
+          { name: product.name, path: canonicalPath },
+        ], siteUrl),
+        {
+          "@context": "https://schema.org",
+          "@type": "Product",
+          name: product.name,
+          description: product.description,
+          image: product.image,
+          sku: product.id,
+          category: product.category,
+          brand: { "@type": "Brand", name: "Mekala.Store" },
+          additionalProperty: product.weight
+            ? [{ "@type": "PropertyValue", name: "Net Weight", value: product.weight }]
+            : undefined,
+          offers: {
+            "@type": "Offer",
+            priceCurrency: "INR",
+            price: product.price,
+            availability: "https://schema.org/InStock",
+            url: `${siteUrl}${canonicalPath}`,
+            seller: { "@type": "Organization", name: "Mekala.Store" },
+          },
         },
-      },
+      ],
     });
   }, [product]);
   if (!product) return <section className="content-page"><h1>Cut not found</h1>{error && <p className="catalog-load-error" role="alert">{error}</p>}<a href="/products">Browse all cuts</a></section>;
@@ -53,6 +68,15 @@ export default function ProductDetails() {
     : 0;
   return (
     <section className="content-page product-detail-page">
+      <nav aria-label="Breadcrumb" className="breadcrumbs">
+        <a href="/">Home</a>
+        <span aria-hidden="true">/</span>
+        <a href="/products">Shop</a>
+        <span aria-hidden="true">/</span>
+        <a href={`/category/${encodeURIComponent(product.category)}`}>{product.category}</a>
+        <span aria-hidden="true">/</span>
+        <span aria-current="page">{product.name}</span>
+      </nav>
       <a className="detail-back-link" href="/products"><span aria-hidden="true">←</span> Shop all cuts</a>
       {error && <p className="catalog-load-error" role="alert">The product catalog could not be refreshed: {error}</p>}
       <div className="detail-layout">

@@ -15,11 +15,17 @@ export default function ProductCard({ product, onAdd, disabled = false }) {
     }
   };
 
+  const discountPercent = product.originalPrice > product.price
+    ? Math.round((1 - product.price / product.originalPrice) * 100)
+    : 0;
+
   return (
     <article className="product-card">
       <a className="product-image-wrap" href={productPath}>
-        <img src={product.image} alt={product.name} loading="lazy" />
-        {product.badge && <span className="product-badge">{product.badge}</span>}
+        <img src={product.image} alt={`${product.name} — ${product.weight} ${product.category} cut`} loading="lazy" decoding="async" />
+        {(product.badge || discountPercent > 0) && (
+          <span className="product-badge">{product.badge || `${discountPercent}% OFF`}</span>
+        )}
       </a>
       <div className="product-info">
         <div>

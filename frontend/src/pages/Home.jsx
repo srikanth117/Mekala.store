@@ -31,7 +31,7 @@ export default function Home() {
               key={category.name}
             >
               <span className="category-shortcut-image">
-                <img src={category.image} alt="" />
+                <img src={category.image} alt={`${category.name} cuts`} loading="lazy" decoding="async" />
               </span>
               <span className="category-shortcut-copy">
                 <span className="category-shortcut-name">{category.name}</span>
@@ -45,19 +45,31 @@ export default function Home() {
 
       <section className="hero-banner">
         <div className="hero-banner-copy">
-          <p className="hero-premium-label"><span aria-hidden="true" /> PREMIUM HALAL SELECTION</p>
+          <p className="hero-premium-label"><span aria-hidden="true" /> PREMIUM HALAL SELECTION · SIDDIPET</p>
           <h1>Fresh cuts,<br /><em>prepared for you.</em></h1>
-          <p className="hero-description">Goat and sheep cuts, prepared fresh and packed for reliable chilled delivery.</p>
+          <p className="hero-description">Freshly cut goat, sheep, and mutton portions prepared to order with transparent weights for pickup or chilled local delivery.</p>
           <div className="hero-actions">
             <a className="button button-primary" href="/products">Shop all cuts <span aria-hidden="true">→</span></a>
+            <a className="hero-secondary-link" href="/about">Meet our butcher shop →</a>
+          </div>
+          <div className="hero-details" aria-label="Store assurances">
+            <span>100% HALAL CERTIFIED</span>
+            <span>EXACT COUNTER WEIGHT</span>
+            <span>SAME-DAY &amp; SCHEDULED DELIVERY</span>
           </div>
         </div>
         <div className="hero-photo">
           <img
             className="hero-banner-image"
             src="https://images.unsplash.com/photo-1607623814075-e51df1bdc82f?auto=format&fit=crop&w=1400&q=85"
-            alt="Freshly prepared meat cuts"
+            alt="Freshly prepared goat and sheep cuts from Mekala.Store"
+            decoding="async"
           />
+          <div className="hero-photo-note">
+            <span>SIDDIPET COUNTER</span>
+            <strong>Cut fresh every morning</strong>
+            <span>Opposite Yellamma Temple, Indiramma Colony · Open daily for pickup &amp; delivery</span>
+          </div>
         </div>
       </section>
 
@@ -101,7 +113,7 @@ export default function Home() {
         <div className="home-order-guide-heading">
           <p className="eyebrow">A SIMPLE WAY TO ORDER</p>
           <h2 id="home-order-guide-title">From the counter to your table.</h2>
-          <p>Choose your cuts, plan for Sunday, then follow each order update from your account.</p>
+          <p>Choose your cuts, pick your preferred date, then follow each order update from your account.</p>
           <a className="text-link" href="/my-orders">Go to my orders <span aria-hidden="true">→</span></a>
         </div>
         <div className="home-order-steps">
@@ -113,8 +125,8 @@ export default function Home() {
           </article>
           <article className="home-order-step">
             <span className="home-order-step-number">02</span>
-            <h3>Plan your Sunday</h3>
-            <p>Choose an upcoming Sunday, pickup or delivery, and cash on delivery or UPI reference.</p>
+            <h3>Pick date &amp; checkout</h3>
+            <p>Choose today or any upcoming date, pickup or delivery, and pay online, COD, or via WhatsApp.</p>
             <a href="/checkout">How checkout works <span aria-hidden="true">→</span></a>
           </article>
           <article className="home-order-step">

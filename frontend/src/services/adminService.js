@@ -173,6 +173,23 @@ export async function deletePersonalDiscount(discountId) {
   await executeStoreFunction("/adminDeletePersonalDiscount", { discountId });
 }
 
+export async function getAdminOrderAudit(orderId) {
+  const result = await executeStoreFunction("/adminGetOrderAudit", { orderId });
+  return result?.history || [];
+}
+
+export async function grantAdminAccess(email) {
+  return executeStoreFunction("/adminGrantAdminAccess", { email: email.trim() });
+}
+
+export async function rejectAdminRequest(uid) {
+  return executeStoreFunction("/adminRejectAdminRequest", { uid });
+}
+
+export async function toggleCustomerStatus(uid, disabled) {
+  return executeStoreFunction("/adminToggleCustomerStatus", { uid, disabled });
+}
+
 export async function listAdminCustomers() {
   const tablesDB = getAppwriteTablesDB();
   const [customersResult, requestRes, discountRes] = await Promise.all([

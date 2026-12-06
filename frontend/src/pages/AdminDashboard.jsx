@@ -7,13 +7,17 @@ import {
   deletePersonalDiscount,
   getAdminActionErrorMessage,
   getAdminDashboard,
+  getAdminOrderAudit,
+  grantAdminAccess,
   listAdminCustomers,
   listAdminOrders,
   listAdminProducts,
+  rejectAdminRequest,
   saveAdminProduct,
   savePersonalDiscount,
-  updateAdminOrderStatus,
+  toggleCustomerStatus,
   updateAdminOrderPayment,
+  updateAdminOrderStatus,
   verifyAdmin,
 } from "../services/adminService.js";
 import { signInAdmin, signOutAdmin } from "../services/adminAuthService.js";
@@ -25,6 +29,7 @@ const sections = {
   "/admin/products": "products",
   "/admin/customers": "customers",
 };
+
 const orderStatuses = [
   ["pending_confirmation", "Pending confirmation"],
   ["confirmed", "Confirmed"],
@@ -54,6 +59,12 @@ function formatDate(value) {
   return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString();
 }
 
+function formatDateTime(value) {
+  if (!value) return "—";
+  const date = new Date(typeof value?.toDate === "function" ? value.toDate() : value);
+  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString();
+}
+
 function getPersonalDiscountStatus(discount) {
   if (discount.consumedByOrderId || discount.status === "used") return "used";
   if (discount.reservedByOrderId) return "payment pending";
@@ -79,8 +90,8 @@ function MetricCard({ label, value, note }) {
   );
 }
 
-function OrdersTable({ orders, onStatusChange, onPaymentStatusChange, updatingOrderId }) {
-  if (!orders?.length) return <div className="admin-empty">No orders have been placed yet.</div>;
+function OrdersTable({ orders, onStatusChange, onPaymentStatusChange, onInspectOrder, updatingOrderId }) {
+  if (!orders?.length) return <div className="admin-empty">No orders match the current view.</div>;
   return (
     <div className="admin-table-wrap">
       <table className="admin-table">
@@ -88,7 +99,11 @@ function OrdersTable({ orders, onStatusChange, onPaymentStatusChange, updatingOr
         <tbody>
           {orders.map((order) => (
             <tr key={order.id}>
-              <td className="admin-order-name"><strong>{getOrderTitle(order)}</strong><small className="admin-cell-subtitle">#{order.id.slice(-8)}</small><span className={`admin-status is-${order.status || "pending_confirmation"}`}>{(order.status || "Pending confirmation").replace(/_/g, " ")}</span></td>
+              <td className="admin-order-name">
+                <strong>{getOrderTitle(order)}</strong>
+                <small className="admin-cell-subtitle">#{order.id.slice(-8)}</small>
+                <span className={`admin-status is-${order.status || "pending_confirmation"}`}>{(order.status || "Pending confirmation").replace(/_/g, " ")}</span>
+              </td>
               <td>{order.customerName || order.name || order.email || "Customer"}{order.email && <small className="admin-cell-subtitle">{order.email}</small>}</td>
               <td>{order.phone || order.phoneNumber || "—"}</td>
               <td>{formatDate(order.createdAt)}</td>
@@ -103,7 +118,10 @@ function OrdersTable({ orders, onStatusChange, onPaymentStatusChange, updatingOr
                   : "No item details"}
               </td>
               <td className="admin-order-address">{order.address || "—"}<small className="admin-cell-subtitle">{order.fulfillment || "Pickup"}</small></td>
-              <td>{formatPrice(order.total || 0)}</td>
+              <td>
+                <strong>{formatPrice(order.total || 0)}</strong>
+                {Number(order.discountAmount || 0) > 0 && <small className="admin-cell-subtitle">Saved {formatPrice(order.discountAmount)}</small>}
+              </td>
               <td>
                 <div className="admin-order-actions">
                   <select
@@ -120,9 +138,18 @@ function OrdersTable({ orders, onStatusChange, onPaymentStatusChange, updatingOr
                     {!orderStatuses.some(([value]) => value === order.status)
                       && <option value={order.status}>{order.status.replace(/_/g, " ")}</option>}
                   </select>
-                  <button className="admin-small-button" type="button" disabled={updatingOrderId === order.id || order.status !== "out_for_delivery"} onClick={() => onStatusChange(order.id, "delivered")}>Mark delivered</button>
-                  <button className="admin-small-button" type="button" disabled={updatingOrderId === order.id || order.status !== "delivered"} onClick={() => onStatusChange(order.id, "completed")}>Complete order</button>
-                  <button className="admin-small-button is-danger" type="button" disabled={updatingOrderId === order.id || ["completed", "cancelled", "delivered", "out_for_delivery"].includes(order.status)} onClick={() => onStatusChange(order.id, "cancelled")}>Cancel</button>
+                  <div className="admin-row-buttons">
+                    <button className="admin-small-button" type="button" onClick={() => onInspectOrder(order)}>Details</button>
+                    {order.status === "out_for_delivery" && (
+                      <button className="admin-small-button" type="button" disabled={updatingOrderId === order.id} onClick={() => onStatusChange(order.id, "delivered")}>Mark delivered</button>
+                    )}
+                    {order.status === "delivered" && (
+                      <button className="admin-small-button" type="button" disabled={updatingOrderId === order.id} onClick={() => onStatusChange(order.id, "completed")}>Complete</button>
+                    )}
+                    {!["completed", "cancelled", "delivered", "out_for_delivery"].includes(order.status) && (
+                      <button className="admin-small-button is-danger" type="button" disabled={updatingOrderId === order.id} onClick={() => onStatusChange(order.id, "cancelled")}>Cancel</button>
+                    )}
+                  </div>
                   <select
                     className="admin-select admin-payment-select"
                     aria-label={`Payment status for order ${order.id}`}
@@ -146,19 +173,35 @@ function OrdersTable({ orders, onStatusChange, onPaymentStatusChange, updatingOr
   );
 }
 
-function ProductsTable({ products, onEdit, onDelete, deletingProductId }) {
-  if (!products?.length) return <div className="admin-empty">No products are available.</div>;
+function ProductsTable({ products, onEdit, onDuplicate, onDelete, deletingProductId }) {
+  if (!products?.length) return <div className="admin-empty">No products match the current filter.</div>;
   return (
     <div className="admin-table-wrap">
       <table className="admin-table">
-        <thead><tr><th>Product</th><th>Category</th><th>Weight</th><th>Selling price</th><th>Original price</th><th>Actions</th></tr></thead>
+        <thead><tr><th>Product</th><th>Category</th><th>Weight</th><th>Selling price</th><th>Original price</th><th>Badge</th><th>Actions</th></tr></thead>
         <tbody>
           {products.map((product) => (
             <tr key={product.id}>
-              <td><div className="admin-product-cell"><img src={product.image} alt="" /><strong>{product.name}</strong></div></td>
-              <td>{product.category}</td><td>{product.weight}</td><td>{formatPrice(product.price)}</td>
+              <td>
+                <div className="admin-product-cell">
+                  <img src={product.image} alt="" />
+                  <div><strong>{product.name}</strong><small className="admin-cell-subtitle">{product.id}</small></div>
+                </div>
+              </td>
+              <td>{product.category}</td>
+              <td>{product.weight}</td>
+              <td>{formatPrice(product.price)}</td>
               <td>{product.originalPrice ? formatPrice(product.originalPrice) : "—"}</td>
-              <td><div className="admin-product-actions"><button className="admin-small-button" type="button" onClick={() => onEdit(product)}>Edit</button><button className="admin-small-button is-danger" type="button" disabled={deletingProductId === product.id} onClick={() => onDelete(product)}>{deletingProductId === product.id ? "Deleting…" : "Delete"}</button></div></td>
+              <td>{product.badge || "—"}</td>
+              <td>
+                <div className="admin-row-buttons">
+                  <button className="admin-small-button" type="button" onClick={() => onEdit(product)}>Edit</button>
+                  <button className="admin-small-button" type="button" onClick={() => onDuplicate(product)}>Duplicate</button>
+                  <button className="admin-small-button is-danger" type="button" disabled={deletingProductId === product.id} onClick={() => onDelete(product)}>
+                    {deletingProductId === product.id ? "Deleting…" : "Delete"}
+                  </button>
+                </div>
+              </td>
             </tr>
           ))}
         </tbody>
@@ -167,21 +210,49 @@ function ProductsTable({ products, onEdit, onDelete, deletingProductId }) {
   );
 }
 
-function AdminRequestsTable({ requests }) {
+function AdminRequestsTable({ requests, onApprove, onReject, processingRequestUid }) {
   if (!requests?.length) return <div className="admin-empty">No admin access requests found.</div>;
   return (
     <div className="admin-table-wrap">
       <table className="admin-table">
-        <thead><tr><th>Name</th><th>Email</th><th>Requested</th><th>Status</th></tr></thead>
+        <thead><tr><th>Name</th><th>Email</th><th>Requested</th><th>Status</th><th>Actions</th></tr></thead>
         <tbody>
-          {requests.map((request) => (
-            <tr key={request.uid}>
-              <td><strong>{request.name}</strong></td>
-              <td>{request.email}</td>
-              <td>{formatDate(request.createdAt?.toDate?.() || request.createdAt)}</td>
-              <td>{request.status}</td>
-            </tr>
-          ))}
+          {requests.map((request) => {
+            const status = request.status || "pending";
+            const busy = processingRequestUid === request.uid;
+            return (
+              <tr key={request.uid}>
+                <td><strong>{request.name || "Applicant"}</strong></td>
+                <td>{request.email}</td>
+                <td>{formatDate(request.createdAt?.toDate?.() || request.createdAt)}</td>
+                <td>
+                  <span className={`admin-status is-${status === "approved" ? "completed" : status === "rejected" ? "cancelled" : "confirmed"}`}>
+                    {status}
+                  </span>
+                </td>
+                <td>
+                  <div className="admin-row-buttons">
+                    <button
+                      className="admin-small-button"
+                      type="button"
+                      disabled={busy || status === "approved" || !request.email}
+                      onClick={() => onApprove(request)}
+                    >
+                      {busy ? "Updating…" : status === "approved" ? "Approved" : "Approve"}
+                    </button>
+                    <button
+                      className="admin-small-button is-danger"
+                      type="button"
+                      disabled={busy || status === "approved" || status === "rejected"}
+                      onClick={() => onReject(request)}
+                    >
+                      Reject
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>
@@ -252,12 +323,12 @@ function PersonalDiscountEditor({ customers, discount, onClose, onSave }) {
   );
 }
 
-function CustomersTable({ customers }) {
-  if (!customers?.length) return <div className="admin-empty">No customer accounts found.</div>;
+function CustomersTable({ customers, onInspectCustomer, onToggleStatus, togglingUid }) {
+  if (!customers?.length) return <div className="admin-empty">No customer accounts match the current view.</div>;
   return (
     <div className="admin-table-wrap">
       <table className="admin-table">
-        <thead><tr><th>Customer</th><th>Contact</th><th>Saved address</th><th>Rewards</th><th>Joined</th><th>Account</th></tr></thead>
+        <thead><tr><th>Customer</th><th>Contact</th><th>Saved address</th><th>Rewards</th><th>Joined</th><th>Account</th><th>Actions</th></tr></thead>
         <tbody>
           {customers.map((customer) => (
             <tr key={customer.uid}>
@@ -268,7 +339,6 @@ function CustomersTable({ customers }) {
                   ? <>
                       <strong>{customer.primaryAddress.recipient || customer.primaryAddress.label || "Saved address"}</strong>
                       <small className="admin-cell-subtitle">{[customer.primaryAddress.line1, customer.primaryAddress.line2, customer.primaryAddress.city, customer.primaryAddress.state, customer.primaryAddress.postalCode].filter(Boolean).join(", ")}</small>
-                      {customer.primaryAddress.phone && <small className="admin-cell-subtitle">Phone: {customer.primaryAddress.phone}</small>}
                     </>
                   : "—"}
               </td>
@@ -283,6 +353,19 @@ function CustomersTable({ customers }) {
               </td>
               <td>{formatDate(customer.createdAt)}</td>
               <td><span className={`admin-account-status${customer.disabled ? " is-disabled" : ""}`}>{customer.disabled ? "Disabled" : "Active"}</span></td>
+              <td>
+                <div className="admin-row-buttons">
+                  <button className="admin-small-button" type="button" onClick={() => onInspectCustomer(customer)}>Details</button>
+                  <button
+                    className={`admin-small-button${customer.disabled ? "" : " is-danger"}`}
+                    type="button"
+                    disabled={togglingUid === customer.uid}
+                    onClick={() => onToggleStatus(customer)}
+                  >
+                    {togglingUid === customer.uid ? "Saving…" : customer.disabled ? "Enable" : "Disable"}
+                  </button>
+                </div>
+              </td>
             </tr>
           ))}
         </tbody>
@@ -291,11 +374,11 @@ function CustomersTable({ customers }) {
   );
 }
 
-function ProductEditor({ product, onClose, onSave }) {
+function ProductEditor({ product, mode = "add", onClose, onSave }) {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
   const [form, setForm] = useState(() => ({
-    name: product?.name || "",
+    name: mode === "duplicate" && product?.name ? `${product.name} (Copy)` : product?.name || "",
     category: product?.category || "Goat",
     weight: product?.weight || "500 g",
     price: product?.price ?? "",
@@ -304,7 +387,10 @@ function ProductEditor({ product, onClose, onSave }) {
     image: product?.image || "",
     badge: product?.badge || "",
   }));
-  const editing = Boolean(product);
+  const editing = mode === "edit";
+  const previewDiscount = Number(form.originalPrice) > Number(form.price) && Number(form.price) > 0
+    ? Math.round((1 - Number(form.price) / Number(form.originalPrice)) * 100)
+    : 0;
 
   function updateField(event) {
     setForm((current) => ({ ...current, [event.target.name]: event.target.value }));
@@ -318,7 +404,7 @@ function ProductEditor({ product, onClose, onSave }) {
     try {
       await onSave({
         ...form,
-        id: product?.id || `${slug.slice(0, 60) || "product"}-${Date.now().toString(36)}`,
+        id: editing && product?.id ? product.id : `${slug.slice(0, 26) || "product"}-${Date.now().toString(36)}`,
         name: form.name.trim(),
         weight: form.weight.trim(),
         price: Number(form.price),
@@ -348,7 +434,18 @@ function ProductEditor({ product, onClose, onSave }) {
           <label>Selling price (₹)<input name="price" type="number" min="0.01" max="10000000" step="0.01" value={form.price} onChange={updateField} required /></label>
           <label>Original price (₹)<input name="originalPrice" type="number" min="0.01" max="10000000" step="0.01" value={form.originalPrice} onChange={updateField} placeholder="Optional; shown crossed out" /></label>
           <label>Badge<input name="badge" value={form.badge} onChange={updateField} maxLength="40" placeholder="Optional" /></label>
-          <label className="admin-form-wide">Image URL<input name="image" type="url" value={form.image} onChange={updateField} maxLength="500" required /></label>
+          <label className="admin-form-wide">Image URL (HTTPS)<input name="image" type="url" value={form.image} onChange={updateField} maxLength="500" required /></label>
+          {form.image && (
+            <div className="admin-form-wide admin-image-preview">
+              <img src={form.image} alt="" />
+              <div>
+                <strong>{form.name || "Product preview"}</strong>
+                <small className="admin-cell-subtitle">
+                  {form.category} · {form.weight || "Weight"}{previewDiscount > 0 ? ` · ${previewDiscount}% off original price` : ""}
+                </small>
+              </div>
+            </div>
+          )}
           <label className="admin-form-wide">Description<textarea name="description" value={form.description} onChange={updateField} maxLength="500" rows="3" required /></label>
         </div>
         {formError && <p className="admin-error" role="alert">{formError}</p>}
@@ -361,10 +458,194 @@ function ProductEditor({ product, onClose, onSave }) {
   );
 }
 
+function OrderDetailsModal({ order, onClose }) {
+  const [audit, setAudit] = useState([]);
+  const [auditLoading, setAuditLoading] = useState(true);
+  const [auditError, setAuditError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    setAuditLoading(true);
+    setAuditError("");
+    getAdminOrderAudit(order.id)
+      .then((history) => { if (active) setAudit(history); })
+      .catch((error) => { if (active) setAuditError(getAdminActionErrorMessage(error, "Could not load audit trail.")); })
+      .finally(() => { if (active) setAuditLoading(false); });
+    return () => { active = false; };
+  }, [order.id]);
+
+  return (
+    <div className="admin-modal-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <div className="admin-product-form" role="dialog" aria-modal="true" aria-labelledby="order-detail-title">
+        <div className="admin-form-heading">
+          <div>
+            <p className="admin-eyebrow">ORDER #{order.id.slice(-8)}</p>
+            <h3 id="order-detail-title">{getOrderTitle(order)}</h3>
+          </div>
+          <button className="admin-icon-button" type="button" aria-label="Close order details" onClick={onClose}>×</button>
+        </div>
+
+        <div className="admin-detail-grid">
+          <div className="admin-detail-box">
+            <span>Customer</span>
+            <strong>{order.customerName || order.name || "Customer"}</strong>
+            <p>{order.phone || order.phoneNumber || "No phone"} · {order.email || "No email"}</p>
+          </div>
+          <div className="admin-detail-box">
+            <span>Fulfillment &amp; Schedule</span>
+            <strong>{order.fulfillment || "Pickup"}</strong>
+            <p>Delivery date: {formatDate(order.deliveryDate)} · Placed: {formatDateTime(order.createdAt)}</p>
+          </div>
+          <div className="admin-detail-box">
+            <span>Address</span>
+            <p>{order.address || "Counter pickup"}</p>
+          </div>
+          <div className="admin-detail-box">
+            <span>Payment</span>
+            <strong>{formatPrice(order.total || 0)} · {(order.paymentStatus || "due").toUpperCase()}</strong>
+            <p>Method: {order.paymentMethod || "COD"}{order.paymentReference ? ` · Ref: ${order.paymentReference}` : ""}</p>
+          </div>
+        </div>
+
+        <div className="admin-detail-box">
+          <span>Order Items</span>
+          {(order.items || []).map((item, index) => (
+            <p key={`${item.id || item.name}-${index}`}>
+              <strong>{item.name}</strong> ({item.weight || "—"}) × {item.quantity || 1} — {formatPrice(item.lineTotal ?? Number(item.price || 0) * Number(item.quantity || 1))}
+            </p>
+          ))}
+          {Number(order.discountAmount || 0) > 0 && (
+            <p><strong>Discount applied:</strong> −{formatPrice(order.discountAmount)} ({order.discountLabel || "Reward / offer"})</p>
+          )}
+          {order.cancellationReason && <p><strong>Cancellation reason:</strong> {order.cancellationReason}</p>}
+        </div>
+
+        <div style={{ marginTop: 16 }}>
+          <p className="admin-eyebrow">STATUS AUDIT HISTORY</p>
+          {auditLoading && <p className="admin-count">Loading audit trail…</p>}
+          {auditError && <p className="admin-error">{auditError}</p>}
+          {!auditLoading && !auditError && !audit.length && <p className="admin-count">No status changes recorded yet.</p>}
+          {!!audit.length && (
+            <div className="admin-audit-list">
+              {audit.map((entry) => (
+                <div className="admin-audit-item" key={entry.$id || `${entry.changedAt}-${entry.toStatus}`}>
+                  <strong>{entry.fromStatus?.replace(/_/g, " ")} → {entry.toStatus?.replace(/_/g, " ")}</strong> · Payment: {entry.paymentStatus}
+                  <small>{formatDateTime(entry.changedAt)} by {entry.actorEmail || entry.actorUid}</small>
+                  {entry.cancellationReason && <small>Reason: {entry.cancellationReason}</small>}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function CustomerDetailsModal({ customer, discounts, onClose }) {
+  return (
+    <div className="admin-modal-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <div className="admin-product-form" role="dialog" aria-modal="true" aria-labelledby="customer-detail-title">
+        <div className="admin-form-heading">
+          <div>
+            <p className="admin-eyebrow">CUSTOMER ACCOUNT</p>
+            <h3 id="customer-detail-title">{customer.displayName || customer.email || "Customer"}</h3>
+          </div>
+          <button className="admin-icon-button" type="button" aria-label="Close customer details" onClick={onClose}>×</button>
+        </div>
+
+        <div className="admin-detail-grid">
+          <div className="admin-detail-box">
+            <span>Contact</span>
+            <strong>{customer.phoneNumber || "No phone"}</strong>
+            <p>{customer.email || "No email"}</p>
+          </div>
+          <div className="admin-detail-box">
+            <span>Status &amp; Rewards</span>
+            <strong>{customer.disabled ? "Disabled" : "Active"} · {customer.completedOrders || 0} completed orders</strong>
+            <p>Next reward: {customer.pendingReward || "—"}</p>
+          </div>
+        </div>
+
+        <div className="admin-detail-box">
+          <span>Saved Addresses ({(customer.addresses || []).length})</span>
+          {(customer.addresses || []).length ? (
+            customer.addresses.map((address) => (
+              <p key={address.id || address.$id}>
+                <strong>{address.label || address.recipient || "Address"}:</strong>{" "}
+                {[address.line1, address.line2, address.city, address.state, address.postalCode].filter(Boolean).join(", ")}
+                {address.phone ? ` · ${address.phone}` : ""}
+              </p>
+            ))
+          ) : (
+            <p>No saved addresses.</p>
+          )}
+        </div>
+
+        <div className="admin-detail-box" style={{ marginTop: 12 }}>
+          <span>Personal Discounts ({discounts.length})</span>
+          {discounts.length ? (
+            discounts.map((discount) => (
+              <p key={discount.discountId}>
+                <strong>{discount.title}</strong> ({discount.discountType === "fixed" ? formatPrice(discount.discountValue) : `${discount.discountValue ?? discount.percent}%`}) — {getPersonalDiscountStatus(discount)}
+              </p>
+            ))
+          ) : (
+            <p>No personal discounts assigned.</p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function CancelOrderModal({ orderId, onClose, onConfirm }) {
+  const [reason, setReason] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  return (
+    <div className="admin-modal-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget && !submitting) onClose(); }}>
+      <form
+        className="admin-product-form"
+        onSubmit={async (event) => {
+          event.preventDefault();
+          if (!reason.trim()) return;
+          setSubmitting(true);
+          try {
+            await onConfirm(orderId, reason.trim());
+          } finally {
+            setSubmitting(false);
+          }
+        }}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="cancel-order-title"
+      >
+        <div className="admin-form-heading">
+          <div><p className="admin-eyebrow">CANCEL ORDER #{orderId.slice(-8)}</p><h3 id="cancel-order-title">Enter cancellation reason</h3></div>
+          <button className="admin-icon-button" type="button" aria-label="Close cancel modal" disabled={submitting} onClick={onClose}>×</button>
+        </div>
+        <div className="admin-form-grid">
+          <label className="admin-form-wide">
+            Reason shown on order audit
+            <textarea value={reason} onChange={(event) => setReason(event.target.value)} maxLength="300" rows="3" placeholder="Out of stock, customer requested cancellation, etc." required />
+          </label>
+        </div>
+        <div className="admin-form-actions">
+          <button className="admin-secondary-button" type="button" disabled={submitting} onClick={onClose}>Keep order</button>
+          <button className="admin-primary-button" type="submit" disabled={submitting || !reason.trim()}>{submitting ? "Cancelling…" : "Confirm cancellation"}</button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
 export default function AdminDashboard() {
   const { user, authReady } = useAdminAuth();
   const pathname = window.location.pathname.replace(/\/+$/, "") || "/admin";
   const section = sections[pathname] || "overview";
+  const initialStatus = new URLSearchParams(window.location.search).get("status") || "all";
+
   const [access, setAccess] = useState("checking");
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -374,15 +655,31 @@ export default function AdminDashboard() {
   const [adminPassword, setAdminPassword] = useState("");
   const [signingIn, setSigningIn] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+
   const [productDialog, setProductDialog] = useState(null);
   const [updatingOrderId, setUpdatingOrderId] = useState("");
+  const [cancelOrderId, setCancelOrderId] = useState("");
+  const [inspectingOrder, setInspectingOrder] = useState(null);
+  const [inspectingCustomer, setInspectingCustomer] = useState(null);
   const [deletingProductId, setDeletingProductId] = useState("");
+
   const [orderSearch, setOrderSearch] = useState("");
-  const [orderStatusFilter, setOrderStatusFilter] = useState("all");
+  const [orderStatusFilter, setOrderStatusFilter] = useState(initialStatus);
   const [orderPaymentFilter, setOrderPaymentFilter] = useState("all");
+  const [orderFulfillmentFilter, setOrderFulfillmentFilter] = useState("all");
   const [orderDateFilter, setOrderDateFilter] = useState("");
+
   const [productSearch, setProductSearch] = useState("");
   const [productCategoryFilter, setProductCategoryFilter] = useState("all");
+
+  const [customerSearch, setCustomerSearch] = useState("");
+  const [customerStatusFilter, setCustomerStatusFilter] = useState("all");
+  const [togglingCustomerUid, setTogglingCustomerUid] = useState("");
+
+  const [grantEmail, setGrantEmail] = useState("");
+  const [grantingEmail, setGrantingEmail] = useState(false);
+  const [processingRequestUid, setProcessingRequestUid] = useState("");
+
   const [discountDialog, setDiscountDialog] = useState(null);
   const [deletingDiscountUid, setDeletingDiscountUid] = useState("");
 
@@ -400,6 +697,7 @@ export default function AdminDashboard() {
     return searchable.includes(orderSearch.trim().toLowerCase())
       && (orderStatusFilter === "all" || (order.status || "pending_confirmation") === orderStatusFilter)
       && (orderPaymentFilter === "all" || (order.paymentStatus || "due") === orderPaymentFilter)
+      && (orderFulfillmentFilter === "all" || (order.fulfillment || "Pickup") === orderFulfillmentFilter)
       && (!orderDateFilter || formatDate(order.createdAt) === formatDate(orderDateFilter));
   });
 
@@ -409,6 +707,14 @@ export default function AdminDashboard() {
       .includes(productSearch.trim().toLowerCase())
     && (productCategoryFilter === "all" || product.category === productCategoryFilter)
   ));
+
+  const filteredCustomers = (data?.customers || []).filter((customer) => {
+    const searchable = `${customer.displayName || ""} ${customer.email || ""} ${customer.phoneNumber || ""} ${customer.uid || ""}`.toLowerCase();
+    const matchesStatus = customerStatusFilter === "all"
+      || (customerStatusFilter === "disabled" && customer.disabled)
+      || (customerStatusFilter === "active" && !customer.disabled);
+    return searchable.includes(customerSearch.trim().toLowerCase()) && matchesStatus;
+  });
 
   useEffect(() => {
     let active = true;
@@ -438,7 +744,6 @@ export default function AdminDashboard() {
     if (access !== "allowed") return undefined;
     setLoading(true);
     setError("");
-    setNotice("");
     let request;
     if (section === "orders") request = listAdminOrders();
     else if (section === "products") request = listAdminProducts();
@@ -453,32 +758,24 @@ export default function AdminDashboard() {
   }, [access, section, reloadKey]);
 
   const heading = {
-    overview: ["Overview", "A clear view of your store today."],
-    orders: ["Orders", "Review orders and keep each one moving."],
-    products: ["Products", "Manage the cuts shown in your storefront."],
-    customers: ["Customers", "Browse customer accounts and activity."],
+    overview: ["Overview", "Live store revenue, order pipeline, and top selling cuts."],
+    orders: ["Orders", "Review orders, inspect audit trails, and keep fulfillment moving."],
+    products: ["Products", "Manage cuts, pricing, badges, and storefront overrides."],
+    customers: ["Customers & Access", "Manage customer accounts, personal offers, and admin access."],
   }[section];
 
-  async function handleOrderStatusChange(orderId, status) {
+  async function applyOrderStatusChange(orderId, status, cancellationReason = "") {
     setUpdatingOrderId(orderId);
     setError("");
     setNotice("");
-    let cancellationReason = "";
-    if (status === "cancelled") {
-      cancellationReason = window.prompt("Reason for cancelling this order?");
-      if (!cancellationReason?.trim()) {
-        setUpdatingOrderId("");
-        return;
-      }
-    }
     try {
       const updatedOrder = await updateAdminOrderStatus(orderId, status, {
-        cancellationReason: cancellationReason.trim(),
+        ...(status === "cancelled" ? { cancellationReason } : {}),
       });
       setData((current) => ({
         ...current,
-        orders: current.orders?.map((order) => order.id === orderId ? { ...order, ...updatedOrder } : order),
-        recentOrders: current.recentOrders?.map((order) => order.id === orderId ? { ...order, ...updatedOrder } : order),
+        orders: current?.orders?.map((order) => order.id === orderId ? { ...order, ...updatedOrder, ...(cancellationReason ? { cancellationReason } : {}) } : order),
+        recentOrders: current?.recentOrders?.map((order) => order.id === orderId ? { ...order, ...updatedOrder, ...(cancellationReason ? { cancellationReason } : {}) } : order),
       }));
       setNotice(`Order #${orderId.slice(-8)} updated to ${status.replace(/_/g, " ")}.`);
     } catch (updateError) {
@@ -488,11 +785,19 @@ export default function AdminDashboard() {
     }
   }
 
+  function handleOrderStatusChange(orderId, status) {
+    if (status === "cancelled") {
+      setCancelOrderId(orderId);
+      return;
+    }
+    void applyOrderStatusChange(orderId, status);
+  }
+
   async function handleSaveProduct(product) {
     setError("");
     const savedProduct = await saveAdminProduct(product);
     setData((current) => {
-      const products = current.products || [];
+      const products = current?.products || [];
       const exists = products.some((item) => item.id === savedProduct.id);
       return {
         ...current,
@@ -526,7 +831,7 @@ export default function AdminDashboard() {
     try {
       const saved = await savePersonalDiscount(discount);
       setData((current) => {
-        const discounts = current.personalDiscounts || [];
+        const discounts = current?.personalDiscounts || [];
         const exists = discounts.some((item) => item.discountId === saved.discountId);
         return {
           ...current,
@@ -568,6 +873,72 @@ export default function AdminDashboard() {
     }
   }
 
+  async function handleGrantAdmin(email, requestUid = "") {
+    if (!email.trim()) return;
+    if (requestUid) setProcessingRequestUid(requestUid);
+    else setGrantingEmail(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await grantAdminAccess(email);
+      setData((current) => ({
+        ...current,
+        adminRequests: (current?.adminRequests || []).map((req) =>
+          req.uid === result.uid || req.email === result.email ? { ...req, status: "approved" } : req,
+        ),
+        customers: (current?.customers || []).filter((customer) => customer.uid !== result.uid),
+      }));
+      if (!requestUid) setGrantEmail("");
+      setNotice(`Admin access granted to ${result.email}.`);
+    } catch (grantError) {
+      setError(getAdminActionErrorMessage(grantError, "Could not grant admin access."));
+    } finally {
+      setGrantingEmail(false);
+      setProcessingRequestUid("");
+    }
+  }
+
+  async function handleRejectRequest(request) {
+    setProcessingRequestUid(request.uid);
+    setError("");
+    setNotice("");
+    try {
+      await rejectAdminRequest(request.uid);
+      setData((current) => ({
+        ...current,
+        adminRequests: (current?.adminRequests || []).map((item) =>
+          item.uid === request.uid ? { ...item, status: "rejected" } : item,
+        ),
+      }));
+      setNotice(`Rejected admin request for ${request.email}.`);
+    } catch (rejectError) {
+      setError(getAdminActionErrorMessage(rejectError, "Could not reject the admin request."));
+    } finally {
+      setProcessingRequestUid("");
+    }
+  }
+
+  async function handleToggleCustomerStatus(customer) {
+    const nextDisabled = !customer.disabled;
+    setTogglingCustomerUid(customer.uid);
+    setError("");
+    setNotice("");
+    try {
+      await toggleCustomerStatus(customer.uid, nextDisabled);
+      setData((current) => ({
+        ...current,
+        customers: (current?.customers || []).map((item) =>
+          item.uid === customer.uid ? { ...item, disabled: nextDisabled } : item,
+        ),
+      }));
+      setNotice(`${customer.displayName || customer.email || "Customer"} ${nextDisabled ? "disabled" : "enabled"}.`);
+    } catch (toggleError) {
+      setError(getAdminActionErrorMessage(toggleError, "Could not update account status."));
+    } finally {
+      setTogglingCustomerUid("");
+    }
+  }
+
   async function handlePaymentStatusChange(orderId, _orderStatus, paymentStatus) {
     setUpdatingOrderId(orderId);
     setError("");
@@ -576,8 +947,8 @@ export default function AdminDashboard() {
       const updatedOrder = await updateAdminOrderPayment(orderId, paymentStatus);
       setData((current) => ({
         ...current,
-        orders: current.orders?.map((order) => order.id === orderId ? { ...order, paymentStatus: updatedOrder.paymentStatus || paymentStatus } : order),
-        recentOrders: current.recentOrders?.map((order) => order.id === orderId ? { ...order, paymentStatus: updatedOrder.paymentStatus || paymentStatus } : order),
+        orders: current?.orders?.map((order) => order.id === orderId ? { ...order, paymentStatus: updatedOrder.paymentStatus || paymentStatus } : order),
+        recentOrders: current?.recentOrders?.map((order) => order.id === orderId ? { ...order, paymentStatus: updatedOrder.paymentStatus || paymentStatus } : order),
       }));
       setNotice(`Payment marked ${paymentStatus}.`);
     } catch (updateError) {
@@ -589,12 +960,13 @@ export default function AdminDashboard() {
 
   function exportFilteredOrders() {
     const rows = [
-      ["Order", "Customer", "Phone", "Date", "Address", "Items", "Total", "Status", "Payment"],
+      ["Order", "Customer", "Phone", "Date", "Fulfillment", "Address", "Items", "Total", "Status", "Payment"],
       ...filteredOrders.map((order) => [
         order.id,
         order.customerName || order.name || "",
         order.phone || order.phoneNumber || "",
         formatDate(order.createdAt),
+        order.fulfillment || "Pickup",
         order.address || "",
         (order.items || []).map((item) => `${item.name} ${item.weight || ""} x${item.quantity || 1}`).join("; "),
         order.total || 0,
@@ -616,9 +988,9 @@ export default function AdminDashboard() {
     if (!printWindow) return;
     const slips = filteredOrders.map((order) => `
       <section>
-        <h2>Order #${order.id.slice(-8)}</h2>
+        <h2>Order #${order.id.slice(-8)} · ${order.fulfillment || "Pickup"}</h2>
         <p><strong>${order.customerName || order.name || "Customer"}</strong> · ${order.phone || order.phoneNumber || "—"}</p>
-        <p>${order.address || "Address not recorded"}</p>
+        <p>${order.address || "Counter pickup"}</p>
         ${(order.items || []).map((item) => `<p>${item.name || "Product"} — ${item.weight || ""} × ${item.quantity || 1}</p>`).join("")}
         <p><strong>Total: ${formatPrice(order.total || 0)}</strong> · ${order.paymentStatus || "due"}</p>
       </section>
@@ -687,151 +1059,327 @@ export default function AdminDashboard() {
     );
   }
 
+  const totalOrdersCount = Math.max(1, data?.metrics?.recentOrders || 0);
+
   return (
     <AdminLayout>
       <div className="admin-page-heading">
         <div><p className="admin-eyebrow">MEKALA STORE MANAGEMENT</p><h1>{heading[0]}</h1><p>{heading[1]}</p></div>
-        {access === "allowed" && <button className="admin-refresh-button" onClick={() => setReloadKey((value) => value + 1)} type="button" aria-label="Refresh dashboard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.34 5.66M20 4v7h-7" /></svg><span>Refresh</span></button>}
+        <button className="admin-refresh-button" onClick={() => setReloadKey((value) => value + 1)} type="button" aria-label="Refresh dashboard">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.34 5.66M20 4v7h-7" /></svg>
+          <span>Refresh</span>
+        </button>
       </div>
-      {access === "checking" && <div className="admin-state"><span className="admin-spinner" />Checking administrator access…</div>}
-      {access === "signed-out" && authReady && <div className="admin-state"><h2>Sign in required</h2><p>Use an authenticated administrator account to open the dashboard.</p></div>}
-      {access === "denied" && <div className="admin-state"><h2>Administrator access required</h2><p>This signed-in account does not have permission to view store management tools.</p></div>}
-      {access === "error" && <div className="admin-state"><h2>Could not verify access</h2><p>{error}</p></div>}
-      {access === "allowed" && (
+      {error && <p className="admin-error" role="alert">{error}</p>}
+      {notice && <p className="admin-success" role="status">{notice}</p>}
+      {loading && <div className="admin-loading"><span className="admin-spinner" />Loading dashboard data…</div>}
+
+      {!loading && section === "overview" && data && (
         <>
-          {error && <p className="admin-error" role="alert">{error}</p>}
-          {notice && <p className="admin-success" role="status">{notice}</p>}
-          {loading && <div className="admin-loading"><span className="admin-spinner" />Loading dashboard data…</div>}
-          {!loading && section === "overview" && data && (
-            <>
-              <div className="admin-metrics">
-                <MetricCard label="Orders" value={data.metrics.recentOrders} note="Orders in the store" />
-                <MetricCard label="Open orders" value={data.metrics.openOrders} note="Awaiting completion or cancellation" />
-                <MetricCard label="Catalog products" value={data.metrics.products} note="Available cuts" />
-                <MetricCard label="Customer accounts" value={data.metrics.customers} note="Registered accounts" />
-              </div>
-              <section className="admin-panel">
-                <div className="admin-panel-heading"><div><h2>Recent orders</h2><p>Customer details and order progress.</p></div><a href="/admin/orders">View all <span aria-hidden="true">→</span></a></div>
-                <OrdersTable orders={data.recentOrders} onStatusChange={handleOrderStatusChange} onPaymentStatusChange={handlePaymentStatusChange} updatingOrderId={updatingOrderId} />
-              </section>
-            </>
-          )}
-          {!loading && section === "orders" && data && (
+          <div className="admin-metrics">
+            <MetricCard label="Total revenue" value={formatPrice(data.metrics.totalRevenue || 0)} note={`${formatPrice(data.metrics.collectedRevenue || 0)} collected`} />
+            <MetricCard label="Today's orders" value={data.metrics.todayOrders ?? 0} note={`${formatPrice(data.metrics.todayRevenue || 0)} today`} />
+            <MetricCard label="Open orders" value={data.metrics.openOrders} note={`${data.metrics.pendingPayments ?? 0} awaiting payment`} />
+            <MetricCard label="Total orders" value={data.metrics.recentOrders} note="Orders tracked" />
+            <MetricCard label="Catalog products" value={data.metrics.products} note="Available cuts" />
+            <MetricCard label="Customers" value={data.metrics.customers} note={`${data.metrics.pendingAdminRequests ?? 0} pending admin requests`} />
+          </div>
+
+          <div className="admin-overview-grid">
             <section className="admin-panel">
               <div className="admin-panel-heading">
-                <div><h2>Orders</h2><p>Customer contact, delivery details, items, weights, and status.</p></div>
-                <span className="admin-count">{filteredOrders.length} of {data.orders.length} orders</span>
+                <div><h2>Order pipeline</h2><p>Click any status to jump straight to those orders.</p></div>
+                <a href="/admin/orders">Open queue →</a>
               </div>
-              <div className="admin-table-toolbar">
-                <input
-                  aria-label="Search orders"
-                  className="admin-search"
-                  placeholder="Search customer, order, phone..."
-                  value={orderSearch}
-                  onChange={(event) => setOrderSearch(event.target.value)}
-                />
-                <select className="admin-filter" aria-label="Filter orders by status" value={orderStatusFilter} onChange={(event) => setOrderStatusFilter(event.target.value)}>
-                  <option value="all">All statuses</option>
-                  {orderStatuses.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                </select>
-                <select className="admin-filter" aria-label="Filter orders by payment" value={orderPaymentFilter} onChange={(event) => setOrderPaymentFilter(event.target.value)}>
-                  <option value="all">All payments</option>
-                  <option value="due">Payment due</option>
-                  <option value="pending">UPI verification pending</option>
-                  <option value="collected">Collected</option>
-                  <option value="failed">Failed</option>
-                  <option value="refunded">Refunded</option>
-                </select>
-                <input className="admin-filter admin-date-filter" type="date" aria-label="Filter by order date" value={orderDateFilter} onChange={(event) => setOrderDateFilter(event.target.value)} />
-                <button className="admin-secondary-button" type="button" onClick={exportFilteredOrders}>Export CSV</button>
-                <button className="admin-secondary-button" type="button" onClick={printPackingSlips}>Print packing slips</button>
+              <div className="admin-pipeline-list">
+                {orderStatuses.map(([statusKey, label]) => {
+                  const count = data.statusBreakdown?.[statusKey] || 0;
+                  const pct = Math.round((count / totalOrdersCount) * 100);
+                  return (
+                    <a className="admin-pipeline-row" href={`/admin/orders?status=${encodeURIComponent(statusKey)}`} key={statusKey}>
+                      <span>{label}</span>
+                      <div className="admin-pipeline-bar-track">
+                        <div className="admin-pipeline-bar-fill" style={{ width: `${pct}%` }} />
+                      </div>
+                      <strong>{count}</strong>
+                    </a>
+                  );
+                })}
               </div>
-              <OrdersTable orders={filteredOrders} onStatusChange={handleOrderStatusChange} onPaymentStatusChange={handlePaymentStatusChange} updatingOrderId={updatingOrderId} />
             </section>
-          )}
-          {!loading && section === "products" && data && (
+
             <section className="admin-panel">
               <div className="admin-panel-heading">
-                <div><h2>Store catalog</h2><p>Manage selling prices, weights, and crossed-out original prices.</p></div>
-                <div className="admin-product-heading-actions"><span className="admin-count">{filteredProducts.length} of {data.products.length} products</span><button className="admin-primary-button" type="button" onClick={() => setProductDialog({ mode: "add" })}>Add product</button></div>
+                <div><h2>Top selling cuts</h2><p>Highest unit demand across active orders.</p></div>
+                <a href="/admin/products">Catalog →</a>
               </div>
-              <div className="admin-table-toolbar">
-                <input
-                  aria-label="Search products"
-                  className="admin-search"
-                  placeholder="Search product, category, weight..."
-                  value={productSearch}
-                  onChange={(event) => setProductSearch(event.target.value)}
-                />
-                <select className="admin-filter" aria-label="Filter products by category" value={productCategoryFilter} onChange={(event) => setProductCategoryFilter(event.target.value)}>
-                  <option value="all">All categories</option>
-                  <option value="Goat">Goat</option>
-                  <option value="Sheep">Sheep</option>
-                  <option value="Mutton">Mutton</option>
-                </select>
-              </div>
-              <ProductsTable products={filteredProducts} onEdit={(product) => setProductDialog({ mode: "edit", product })} onDelete={handleDeleteProduct} deletingProductId={deletingProductId} />
+              {(data.topProducts || []).length ? (
+                <div className="admin-top-products">
+                  {data.topProducts.map((item) => (
+                    <div className="admin-top-product-row" key={item.id}>
+                      <div>
+                        <strong>{item.name}</strong>
+                        <span>{item.category ? `${item.category} · ` : ""}{item.quantity} units ordered</span>
+                      </div>
+                      <strong>{formatPrice(item.revenue || 0)}</strong>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="admin-empty">Sales breakdown appears once orders are placed.</div>
+              )}
             </section>
-          )}
-          {!loading && section === "customers" && data && (
-            <>
-              <section className="admin-panel">
-                <div className="admin-panel-heading">
-                  <div><h2>Personal customer discounts</h2><p>Assign percentage or fixed special offers to selected customer accounts.</p></div>
-                  <button className="admin-primary-button" type="button" onClick={() => setDiscountDialog({ mode: "add" })}>Add discount</button>
-                </div>
-                {(data.personalDiscounts || []).length ? (
-                  <div className="admin-table-wrap">
-                    <table className="admin-table">
-                      <thead><tr><th>Customer</th><th>Offer</th><th>Discount</th><th>Conditions</th><th>Assigned</th><th>Status</th><th>Redemption</th><th>Actions</th></tr></thead>
-                      <tbody>
-                        {(data.personalDiscounts || []).map((discount) => {
-                          const customer = data.customers.find((item) => item.uid === discount.customerUid);
-                          return (
-                            <tr key={discount.discountId}>
-                              <td><strong>{customer?.displayName || customer?.email || "Customer"}</strong><small className="admin-cell-subtitle">{customer?.phoneNumber || discount.customerUid}</small></td>
-                              <td>{discount.title || "Personal special"}</td>
-                              <td>{discount.discountType === "fixed"
-                                ? `₹${discount.discountValue ?? 0}`
-                                : `${discount.discountValue ?? discount.percent ?? 0}%`}</td>
-                              <td>{Number(discount.minimumOrderAmount || 0) > 0
-                                ? `Min ${formatPrice(discount.minimumOrderAmount)}`
-                                : "No minimum"}
-                                {Number(discount.maximumDiscountAmount || 0) > 0 && <small className="admin-cell-subtitle">Max discount {formatPrice(discount.maximumDiscountAmount)}</small>}
-                                {discount.startsAt && <small className="admin-cell-subtitle">Starts {discount.startsAt}</small>}
-                                {discount.expiresAt && <small className="admin-cell-subtitle">Expires {discount.expiresAt}</small>}
-                              </td>
-                              <td>{formatDate(discount.assignedAt)}</td>
-                              <td>{discount.deleted ? `${getPersonalDiscountStatus(discount)} · Deleted` : getPersonalDiscountStatus(discount)}</td>
-                              <td>{discount.redeemedOrderId || discount.consumedByOrderId || discount.reservedByOrderId || discount.lastRedeemedOrderId
-                                ? <>{`#${(discount.redeemedOrderId || discount.consumedByOrderId || discount.reservedByOrderId || discount.lastRedeemedOrderId).slice(-8)}`}<small className="admin-cell-subtitle">{formatDate(discount.redeemedAt || discount.consumedAt || discount.reservedAt || discount.lastRedeemedAt)}</small></>
-                                : "—"}</td>
-                              <td><div className="admin-product-actions"><button className="admin-small-button" type="button" disabled={discount.deleted} onClick={() => setDiscountDialog({ mode: "edit", discount })}>Edit</button><button className="admin-small-button" type="button" disabled={discount.deleted || Boolean(discount.consumedByOrderId) || Boolean(discount.reservedByOrderId)} onClick={() => handleSavePersonalDiscount({ ...discount, active: !discount.active })}>{discount.active ? "Deactivate" : "Activate"}</button><button className="admin-small-button is-danger" type="button" disabled={discount.deleted || Boolean(discount.reservedByOrderId) || deletingDiscountUid === discount.discountId} onClick={() => handleDeletePersonalDiscount(discount)}>{deletingDiscountUid === discount.discountId ? "Removing…" : "Delete"}</button></div></td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                ) : <div className="admin-empty">No personal discounts have been created.</div>}
-              </section>
-              <section className="admin-panel"><div className="admin-panel-heading"><div><h2>Pending admin requests</h2><p>Review requests and run <code>npm run admin:role -- &lt;email&gt;</code> or update the user in Appwrite Console.</p></div><span className="admin-count">{data.adminRequests.length} shown</span></div><AdminRequestsTable requests={data.adminRequests} /></section>
-              <section className="admin-panel">
-                <div className="admin-panel-heading">
-                  <div><h2>Customer profiles</h2><p>Profile, saved address, rewards, and personal discount details.</p></div>
-                  <span className="admin-count">{data.customers.length} shown</span>
-                </div>
-                <CustomersTable customers={data.customers.map((customer) => ({
-                  ...customer,
-                  personalDiscounts: (data.personalDiscounts || []).filter((discount) => discount.customerUid === customer.uid),
-                }))} />
-              </section>
-            </>
-          )}
+          </div>
+
+          <section className="admin-panel">
+            <div className="admin-panel-heading"><div><h2>Recent orders</h2><p>Customer details, status controls, and audit trail.</p></div><a href="/admin/orders">View all <span aria-hidden="true">→</span></a></div>
+            <OrdersTable orders={data.recentOrders} onStatusChange={handleOrderStatusChange} onPaymentStatusChange={handlePaymentStatusChange} onInspectOrder={setInspectingOrder} updatingOrderId={updatingOrderId} />
+          </section>
         </>
       )}
-      {access === "allowed" && productDialog && <ProductEditor key={productDialog.product?.id || productDialog.mode} product={productDialog.product} onClose={() => setProductDialog(null)} onSave={handleSaveProduct} />}
-      {access === "allowed" && discountDialog && <PersonalDiscountEditor customers={data?.customers || []} discount={discountDialog.discount} onClose={() => setDiscountDialog(null)} onSave={handleSavePersonalDiscount} />}
+
+      {!loading && section === "orders" && data && (
+        <section className="admin-panel">
+          <div className="admin-panel-heading">
+            <div><h2>Orders</h2><p>Customer contact, delivery details, items, weights, and status.</p></div>
+            <span className="admin-count">{filteredOrders.length} of {data.orders.length} orders</span>
+          </div>
+          <div className="admin-table-toolbar">
+            <input
+              aria-label="Search orders"
+              className="admin-search"
+              placeholder="Search customer, order, phone..."
+              value={orderSearch}
+              onChange={(event) => setOrderSearch(event.target.value)}
+            />
+            <select className="admin-filter" aria-label="Filter orders by status" value={orderStatusFilter} onChange={(event) => setOrderStatusFilter(event.target.value)}>
+              <option value="all">All statuses</option>
+              {orderStatuses.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+            <select className="admin-filter" aria-label="Filter orders by payment" value={orderPaymentFilter} onChange={(event) => setOrderPaymentFilter(event.target.value)}>
+              <option value="all">All payments</option>
+              <option value="due">Payment due</option>
+              <option value="pending">UPI verification pending</option>
+              <option value="collected">Collected</option>
+              <option value="failed">Failed</option>
+              <option value="refunded">Refunded</option>
+            </select>
+            <select className="admin-filter" aria-label="Filter orders by fulfillment" value={orderFulfillmentFilter} onChange={(event) => setOrderFulfillmentFilter(event.target.value)}>
+              <option value="all">All fulfillment</option>
+              <option value="Pickup">Pickup</option>
+              <option value="Delivery">Delivery</option>
+            </select>
+            <input className="admin-filter admin-date-filter" type="date" aria-label="Filter by order date" value={orderDateFilter} onChange={(event) => setOrderDateFilter(event.target.value)} />
+            {(orderSearch || orderStatusFilter !== "all" || orderPaymentFilter !== "all" || orderFulfillmentFilter !== "all" || orderDateFilter) && (
+              <button
+                className="admin-secondary-button"
+                type="button"
+                onClick={() => {
+                  setOrderSearch("");
+                  setOrderStatusFilter("all");
+                  setOrderPaymentFilter("all");
+                  setOrderFulfillmentFilter("all");
+                  setOrderDateFilter("");
+                }}
+              >
+                Clear
+              </button>
+            )}
+            <button className="admin-secondary-button" type="button" onClick={exportFilteredOrders}>Export CSV</button>
+            <button className="admin-secondary-button" type="button" onClick={printPackingSlips}>Print packing slips</button>
+          </div>
+          <OrdersTable orders={filteredOrders} onStatusChange={handleOrderStatusChange} onPaymentStatusChange={handlePaymentStatusChange} onInspectOrder={setInspectingOrder} updatingOrderId={updatingOrderId} />
+        </section>
+      )}
+
+      {!loading && section === "products" && data && (
+        <section className="admin-panel">
+          <div className="admin-panel-heading">
+            <div><h2>Store catalog</h2><p>Manage selling prices, weights, badges, and crossed-out original prices.</p></div>
+            <div className="admin-product-heading-actions">
+              <span className="admin-count">{filteredProducts.length} of {data.products.length} products</span>
+              <button className="admin-primary-button" type="button" onClick={() => setProductDialog({ mode: "add" })}>Add product</button>
+            </div>
+          </div>
+          <div className="admin-table-toolbar">
+            <input
+              aria-label="Search products"
+              className="admin-search"
+              placeholder="Search product, category, weight..."
+              value={productSearch}
+              onChange={(event) => setProductSearch(event.target.value)}
+            />
+            <select className="admin-filter" aria-label="Filter products by category" value={productCategoryFilter} onChange={(event) => setProductCategoryFilter(event.target.value)}>
+              <option value="all">All categories</option>
+              <option value="Goat">Goat</option>
+              <option value="Sheep">Sheep</option>
+              <option value="Mutton">Mutton</option>
+            </select>
+            {(productSearch || productCategoryFilter !== "all") && (
+              <button className="admin-secondary-button" type="button" onClick={() => { setProductSearch(""); setProductCategoryFilter("all"); }}>
+                Clear
+              </button>
+            )}
+          </div>
+          <ProductsTable
+            products={filteredProducts}
+            onEdit={(product) => setProductDialog({ mode: "edit", product })}
+            onDuplicate={(product) => setProductDialog({ mode: "duplicate", product })}
+            onDelete={handleDeleteProduct}
+            deletingProductId={deletingProductId}
+          />
+        </section>
+      )}
+
+      {!loading && section === "customers" && data && (
+        <div className="admin-panel-stack">
+          <section className="admin-access-panel">
+            <div>
+              <p className="admin-eyebrow">TEAM ACCESS</p>
+              <h2>Grant administrator access</h2>
+              <p>Promote any existing Appwrite account by email so they can sign in to the store dashboard.</p>
+            </div>
+            <form className="admin-access-form" onSubmit={(event) => { event.preventDefault(); void handleGrantAdmin(grantEmail); }}>
+              <label htmlFor="grant-admin-email">Staff email address</label>
+              <div>
+                <input
+                  id="grant-admin-email"
+                  type="email"
+                  placeholder="staff@example.com"
+                  value={grantEmail}
+                  onChange={(event) => setGrantEmail(event.target.value)}
+                  required
+                />
+                <button className="admin-primary-button" type="submit" disabled={grantingEmail}>
+                  {grantingEmail ? "Granting…" : "Grant admin"}
+                </button>
+              </div>
+            </form>
+          </section>
+
+          <section className="admin-panel">
+            <div className="admin-panel-heading">
+              <div><h2>Admin access requests</h2><p>Approve or reject pending staff access requests directly.</p></div>
+              <span className="admin-count">{data.adminRequests.length} shown</span>
+            </div>
+            <AdminRequestsTable
+              requests={data.adminRequests}
+              onApprove={(request) => void handleGrantAdmin(request.email, request.uid)}
+              onReject={(request) => void handleRejectRequest(request)}
+              processingRequestUid={processingRequestUid}
+            />
+          </section>
+
+          <section className="admin-panel">
+            <div className="admin-panel-heading">
+              <div><h2>Personal customer discounts</h2><p>Assign percentage or fixed special offers to selected customer accounts.</p></div>
+              <button className="admin-primary-button" type="button" onClick={() => setDiscountDialog({ mode: "add" })}>Add discount</button>
+            </div>
+            {(data.personalDiscounts || []).length ? (
+              <div className="admin-table-wrap">
+                <table className="admin-table">
+                  <thead><tr><th>Customer</th><th>Offer</th><th>Discount</th><th>Conditions</th><th>Assigned</th><th>Status</th><th>Redemption</th><th>Actions</th></tr></thead>
+                  <tbody>
+                    {(data.personalDiscounts || []).map((discount) => {
+                      const customer = data.customers.find((item) => item.uid === discount.customerUid);
+                      return (
+                        <tr key={discount.discountId}>
+                          <td><strong>{customer?.displayName || customer?.email || "Customer"}</strong><small className="admin-cell-subtitle">{customer?.phoneNumber || discount.customerUid}</small></td>
+                          <td>{discount.title || "Personal special"}</td>
+                          <td>{discount.discountType === "fixed"
+                            ? `₹${discount.discountValue ?? 0}`
+                            : `${discount.discountValue ?? discount.percent ?? 0}%`}</td>
+                          <td>{Number(discount.minimumOrderAmount || 0) > 0
+                            ? `Min ${formatPrice(discount.minimumOrderAmount)}`
+                            : "No minimum"}
+                            {Number(discount.maximumDiscountAmount || 0) > 0 && <small className="admin-cell-subtitle">Max discount {formatPrice(discount.maximumDiscountAmount)}</small>}
+                            {discount.startsAt && <small className="admin-cell-subtitle">Starts {discount.startsAt}</small>}
+                            {discount.expiresAt && <small className="admin-cell-subtitle">Expires {discount.expiresAt}</small>}
+                          </td>
+                          <td>{formatDate(discount.assignedAt)}</td>
+                          <td>{discount.deleted ? `${getPersonalDiscountStatus(discount)} · Deleted` : getPersonalDiscountStatus(discount)}</td>
+                          <td>{discount.redeemedOrderId || discount.consumedByOrderId || discount.reservedByOrderId || discount.lastRedeemedOrderId
+                            ? <>{`#${(discount.redeemedOrderId || discount.consumedByOrderId || discount.reservedByOrderId || discount.lastRedeemedOrderId).slice(-8)}`}<small className="admin-cell-subtitle">{formatDate(discount.redeemedAt || discount.consumedAt || discount.reservedAt || discount.lastRedeemedAt)}</small></>
+                            : "—"}</td>
+                          <td><div className="admin-row-buttons"><button className="admin-small-button" type="button" disabled={discount.deleted} onClick={() => setDiscountDialog({ mode: "edit", discount })}>Edit</button><button className="admin-small-button" type="button" disabled={discount.deleted || Boolean(discount.consumedByOrderId) || Boolean(discount.reservedByOrderId)} onClick={() => handleSavePersonalDiscount({ ...discount, active: !discount.active })}>{discount.active ? "Deactivate" : "Activate"}</button><button className="admin-small-button is-danger" type="button" disabled={discount.deleted || Boolean(discount.reservedByOrderId) || deletingDiscountUid === discount.discountId} onClick={() => handleDeletePersonalDiscount(discount)}>{deletingDiscountUid === discount.discountId ? "Removing…" : "Delete"}</button></div></td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ) : <div className="admin-empty">No personal discounts have been created.</div>}
+          </section>
+
+          <section className="admin-panel">
+            <div className="admin-panel-heading">
+              <div><h2>Customer profiles</h2><p>Search customers, inspect addresses, or enable/disable accounts.</p></div>
+              <span className="admin-count">{filteredCustomers.length} of {data.customers.length} shown</span>
+            </div>
+            <div className="admin-table-toolbar">
+              <input
+                aria-label="Search customers"
+                className="admin-search"
+                placeholder="Search customer name, email, phone..."
+                value={customerSearch}
+                onChange={(event) => setCustomerSearch(event.target.value)}
+              />
+              <select className="admin-filter" aria-label="Filter customers by account status" value={customerStatusFilter} onChange={(event) => setCustomerStatusFilter(event.target.value)}>
+                <option value="all">All accounts</option>
+                <option value="active">Active</option>
+                <option value="disabled">Disabled</option>
+              </select>
+            </div>
+            <CustomersTable
+              customers={filteredCustomers.map((customer) => ({
+                ...customer,
+                personalDiscounts: (data.personalDiscounts || []).filter((discount) => discount.customerUid === customer.uid),
+              }))}
+              onInspectCustomer={setInspectingCustomer}
+              onToggleStatus={handleToggleCustomerStatus}
+              togglingUid={togglingCustomerUid}
+            />
+          </section>
+        </div>
+      )}
+
+      {access === "allowed" && productDialog && (
+        <ProductEditor
+          key={`${productDialog.mode}-${productDialog.product?.id || "new"}`}
+          mode={productDialog.mode}
+          product={productDialog.product}
+          onClose={() => setProductDialog(null)}
+          onSave={handleSaveProduct}
+        />
+      )}
+      {access === "allowed" && discountDialog && (
+        <PersonalDiscountEditor
+          customers={data?.customers || []}
+          discount={discountDialog.discount}
+          onClose={() => setDiscountDialog(null)}
+          onSave={handleSavePersonalDiscount}
+        />
+      )}
+      {access === "allowed" && inspectingOrder && (
+        <OrderDetailsModal order={inspectingOrder} onClose={() => setInspectingOrder(null)} />
+      )}
+      {access === "allowed" && inspectingCustomer && (
+        <CustomerDetailsModal
+          customer={inspectingCustomer}
+          discounts={(data?.personalDiscounts || []).filter((discount) => discount.customerUid === inspectingCustomer.uid)}
+          onClose={() => setInspectingCustomer(null)}
+        />
+      )}
+      {access === "allowed" && cancelOrderId && (
+        <CancelOrderModal
+          orderId={cancelOrderId}
+          onClose={() => setCancelOrderId("")}
+          onConfirm={async (orderId, reason) => {
+            await applyOrderStatusChange(orderId, "cancelled", reason);
+            setCancelOrderId("");
+          }}
+        />
+      )}
     </AdminLayout>
   );
 }

@@ -1,4 +1,4 @@
-import defaultProducts from "../../../backend/functions/catalog.json";
+import defaultProducts from "../data/catalog.json";
 import {
   COLLECTIONS,
   Query,

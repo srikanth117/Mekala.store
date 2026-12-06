@@ -58,7 +58,6 @@ export async function createSavedAddress(uid, address) {
       Permission.read(Role.user(uid)),
       Permission.update(Role.user(uid)),
       Permission.delete(Role.user(uid)),
-      Permission.read(Role.label("admin")),
     ],
   });
   return { ...created, id: created.$id };

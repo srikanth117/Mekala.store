@@ -28,8 +28,6 @@ async function ensureUserProfile(user, fallbackName = "") {
   const permissions = [
     Permission.read(Role.user(user.$id)),
     Permission.update(Role.user(user.$id)),
-    Permission.read(Role.label("admin")),
-    Permission.update(Role.label("admin")),
   ];
 
   try {
@@ -151,7 +149,6 @@ export async function createAdminAccessRequest(user) {
     },
     permissions: [
       Permission.read(Role.user(user.uid)),
-      Permission.read(Role.label("admin")),
     ],
   });
 }

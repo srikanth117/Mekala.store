@@ -1,0 +1,1604 @@
+{
+    "projectId": "6b1420aa0022bb34b8a1",
+    "projectName": "Mekala.Store",
+    "endpoint": "https://sgp.cloud.appwrite.io/v1",
+    "functions": [
+        {
+            "$id": "store-api",
+            "name": "Mekala Store API",
+            "runtime": "node-22",
+            "execute": [
+                "users"
+            ],
+            "events": [
+                "databases.mekala_store.tables.orders.rows.*.create",
+                "databases.mekala_store.tables.orders.rows.*.update",
+                "databases.mekala_store.collections.orders.documents.*.create",
+                "databases.mekala_store.collections.orders.documents.*.update"
+            ],
+            "schedule": "",
+            "timeout": 30,
+            "enabled": true,
+            "logging": true,
+            "entrypoint": "index.js",
+            "commands": "npm install",
+            "scopes": [
+                "users.read",
+                "users.write",
+                "databases.read",
+                "databases.write",
+                "tables.read",
+                "tables.write",
+                "rows.read",
+                "rows.write",
+                "messages.write",
+                "targets.read",
+                "targets.write"
+            ],
+            "path": "backend/functions"
+        }
+    ],
+    "databases": [
+        {
+            "$id": "mekala_store",
+            "name": "Mekala Store",
+            "enabled": true
+        }
+    ],
+    "collections": [
+        {
+            "$id": "users",
+            "databaseId": "mekala_store",
+            "name": "Users",
+            "enabled": true,
+            "documentSecurity": true,
+            "$permissions": [
+                "create(\"users\")",
+                "read(\"label:admin\")",
+                "update(\"label:admin\")"
+            ],
+            "attributes": [
+                {
+                    "key": "uid",
+                    "type": "string",
+                    "size": 64,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "name",
+                    "type": "string",
+                    "size": 80,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "email",
+                    "type": "string",
+                    "size": 254,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "phoneNumber",
+                    "type": "string",
+                    "size": 24,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "role",
+                    "type": "string",
+                    "size": 20,
+                    "required": false,
+                    "array": false,
+                    "default": "customer"
+                },
+                {
+                    "key": "rewardUsedCount",
+                    "type": "integer",
+                    "required": false,
+                    "array": false,
+                    "min": 0,
+                    "max": 10,
+                    "default": 0
+                },
+                {
+                    "key": "restoredRewardIndices",
+                    "type": "integer",
+                    "required": false,
+                    "array": true,
+                    "min": 0,
+                    "max": 10
+                },
+                {
+                    "key": "createdAt",
+                    "type": "string",
+                    "size": 64,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "updatedAt",
+                    "type": "string",
+                    "size": 64,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                }
+            ],
+            "indexes": [
+                {
+                    "key": "uid_idx",
+                    "type": "unique",
+                    "attributes": [
+                        "uid"
+                    ],
+                    "orders": [
+                        "ASC"
+                    ]
+                },
+                {
+                    "key": "role_idx",
+                    "type": "key",
+                    "attributes": [
+                        "role"
+                    ],
+                    "orders": [
+                        "ASC"
+                    ]
+                }
+            ]
+        },
+        {
+            "$id": "admin_access_requests",
+            "databaseId": "mekala_store",
+            "name": "Admin Access Requests",
+            "enabled": true,
+            "documentSecurity": true,
+            "$permissions": [
+                "create(\"users\")",
+                "read(\"label:admin\")"
+            ],
+            "attributes": [
+                {
+                    "key": "uid",
+                    "type": "string",
+                    "size": 64,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "name",
+                    "type": "string",
+                    "size": 80,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "email",
+                    "type": "string",
+                    "size": 254,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "status",
+                    "type": "string",
+                    "size": 32,
+                    "required": false,
+                    "array": false,
+                    "default": "pending"
+                },
+                {
+                    "key": "createdAt",
+                    "type": "string",
+                    "size": 64,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                }
+            ],
+            "indexes": [
+                {
+                    "key": "uid_idx",
+                    "type": "unique",
+                    "attributes": [
+                        "uid"
+                    ],
+                    "orders": [
+                        "ASC"
+                    ]
+                }
+            ]
+        },
+        {
+            "$id": "catalog_products",
+            "databaseId": "mekala_store",
+            "name": "Catalog Products",
+            "enabled": true,
+            "documentSecurity": false,
+            "$permissions": [
+                "read(\"any\")",
+                "create(\"label:admin\")",
+                "update(\"label:admin\")",
+                "delete(\"label:admin\")"
+            ],
+            "attributes": [
+                {
+                    "key": "productId",
+                    "type": "string",
+                    "size": 80,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "name",
+                    "type": "string",
+                    "size": 100,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "category",
+                    "type": "string",
+                    "size": 32,
+                    "required": false,
+                    "array": false,
+                    "default": "Goat"
+                },
+                {
+                    "key": "weight",
+                    "type": "string",
+                    "size": 32,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "price",
+                    "type": "double",
+                    "required": false,
+                    "array": false,
+                    "min": 0,
+                    "max": 10000000
+                },
+                {
+                    "key": "originalPrice",
+                    "type": "double",
+                    "required": false,
+                    "array": false,
+                    "min": 0,
+                    "max": 10000000
+                },
+                {
+                    "key": "description",
+                    "type": "string",
+                    "size": 500,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "image",
+                    "type": "string",
+                    "size": 500,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "badge",
+                    "type": "string",
+                    "size": 40,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "deleted",
+                    "type": "boolean",
+                    "required": false,
+                    "array": false,
+                    "default": false
+                }
+            ],
+            "indexes": [
+                {
+                    "key": "productId_idx",
+                    "type": "unique",
+                    "attributes": [
+                        "productId"
+                    ],
+                    "orders": [
+                        "ASC"
+                    ]
+                }
+            ]
+        },
+        {
+            "$id": "addresses",
+            "databaseId": "mekala_store",
+            "name": "Addresses",
+            "enabled": true,
+            "documentSecurity": true,
+            "$permissions": [
+                "create(\"users\")",
+                "read(\"label:admin\")"
+            ],
+            "attributes": [
+                {
+                    "key": "uid",
+                    "type": "string",
+                    "size": 64,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "label",
+                    "type": "string",
+                    "size": 40,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "recipient",
+                    "type": "string",
+                    "size": 80,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "phone",
+                    "type": "string",
+                    "size": 24,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "line1",
+                    "type": "string",
+                    "size": 120,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "line2",
+                    "type": "string",
+                    "size": 120,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "city",
+                    "type": "string",
+                    "size": 80,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "state",
+                    "type": "string",
+                    "size": 80,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "postalCode",
+                    "type": "string",
+                    "size": 12,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "createdAt",
+                    "type": "integer",
+                    "required": true,
+                    "array": false,
+                    "min": 0
+                }
+            ],
+            "indexes": [
+                {
+                    "key": "uid_created_idx",
+                    "type": "key",
+                    "attributes": [
+                        "uid",
+                        "createdAt"
+                    ],
+                    "orders": [
+                        "ASC",
+                        "DESC"
+                    ]
+                }
+            ]
+        },
+        {
+            "$id": "carts",
+            "databaseId": "mekala_store",
+            "name": "Carts",
+            "enabled": true,
+            "documentSecurity": true,
+            "$permissions": [
+                "create(\"users\")"
+            ],
+            "attributes": [
+                {
+                    "key": "uid",
+                    "type": "string",
+                    "size": 64,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "productId",
+                    "type": "string",
+                    "size": 80,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "quantity",
+                    "type": "integer",
+                    "required": true,
+                    "array": false,
+                    "min": 1,
+                    "max": 1000
+                },
+                {
+                    "key": "guestMerges",
+                    "type": "string",
+                    "size": 4096,
+                    "required": false,
+                    "array": false,
+                    "default": "{}"
+                },
+                {
+                    "key": "updatedAt",
+                    "type": "string",
+                    "size": 64,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                }
+            ],
+            "indexes": [
+                {
+                    "key": "uid_idx",
+                    "type": "key",
+                    "attributes": [
+                        "uid"
+                    ],
+                    "orders": [
+                        "ASC"
+                    ]
+                },
+                {
+                    "key": "uid_product_idx",
+                    "type": "unique",
+                    "attributes": [
+                        "uid",
+                        "productId"
+                    ],
+                    "orders": [
+                        "ASC",
+                        "ASC"
+                    ]
+                }
+            ]
+        },
+        {
+            "$id": "orders",
+            "databaseId": "mekala_store",
+            "name": "Orders",
+            "enabled": true,
+            "documentSecurity": true,
+            "$permissions": [
+                "read(\"label:admin\")"
+            ],
+            "attributes": [
+                {
+                    "key": "orderId",
+                    "type": "string",
+                    "size": 128,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "uid",
+                    "type": "string",
+                    "size": 64,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "customerName",
+                    "type": "string",
+                    "size": 80,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "email",
+                    "type": "string",
+                    "size": 254,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "phone",
+                    "type": "string",
+                    "size": 24,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "rewardPhone",
+                    "type": "string",
+                    "size": 24,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "address",
+                    "type": "string",
+                    "size": 500,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "deliveryDate",
+                    "type": "string",
+                    "size": 16,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "fulfillment",
+                    "type": "string",
+                    "size": 20,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "items",
+                    "type": "string",
+                    "size": 16384,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "subtotal",
+                    "type": "double",
+                    "required": true,
+                    "array": false,
+                    "min": 0,
+                    "max": 100000000
+                },
+                {
+                    "key": "discount",
+                    "type": "double",
+                    "required": true,
+                    "array": false,
+                    "min": 0,
+                    "max": 100000000
+                },
+                {
+                    "key": "total",
+                    "type": "double",
+                    "required": true,
+                    "array": false,
+                    "min": 0,
+                    "max": 100000000
+                },
+                {
+                    "key": "paymentMethod",
+                    "type": "string",
+                    "size": 32,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "paymentStatus",
+                    "type": "string",
+                    "size": 32,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "upiTransactionId",
+                    "type": "string",
+                    "size": 80,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "paymentVerified",
+                    "type": "boolean",
+                    "required": false,
+                    "array": false,
+                    "default": false
+                },
+                {
+                    "key": "status",
+                    "type": "string",
+                    "size": 32,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "cancellationReason",
+                    "type": "string",
+                    "size": 500,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "rewardConsumed",
+                    "type": "boolean",
+                    "required": false,
+                    "array": false,
+                    "default": false
+                },
+                {
+                    "key": "rewardReserved",
+                    "type": "boolean",
+                    "required": false,
+                    "array": false,
+                    "default": false
+                },
+                {
+                    "key": "rewardRestored",
+                    "type": "boolean",
+                    "required": false,
+                    "array": false,
+                    "default": false
+                },
+                {
+                    "key": "rewardId",
+                    "type": "string",
+                    "size": 128,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "rewardIndex",
+                    "type": "integer",
+                    "required": false,
+                    "array": false,
+                    "min": -1,
+                    "max": 10,
+                    "default": -1
+                },
+                {
+                    "key": "rewardAppliedPercent",
+                    "type": "double",
+                    "required": false,
+                    "array": false,
+                    "min": 0,
+                    "max": 100,
+                    "default": 0
+                },
+                {
+                    "key": "personalDiscountConsumed",
+                    "type": "boolean",
+                    "required": false,
+                    "array": false,
+                    "default": false
+                },
+                {
+                    "key": "personalDiscountReserved",
+                    "type": "boolean",
+                    "required": false,
+                    "array": false,
+                    "default": false
+                },
+                {
+                    "key": "personalDiscountRestored",
+                    "type": "boolean",
+                    "required": false,
+                    "array": false,
+                    "default": false
+                },
+                {
+                    "key": "personalDiscountPercent",
+                    "type": "double",
+                    "required": false,
+                    "array": false,
+                    "min": 0,
+                    "max": 10000000,
+                    "default": 0
+                },
+                {
+                    "key": "personalDiscountId",
+                    "type": "string",
+                    "size": 128,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "personalDiscountTitle",
+                    "type": "string",
+                    "size": 80,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "personalDiscountType",
+                    "type": "string",
+                    "size": 20,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "personalDiscountValue",
+                    "type": "double",
+                    "required": false,
+                    "array": false,
+                    "min": 0,
+                    "max": 10000000,
+                    "default": 0
+                },
+                {
+                    "key": "personalDiscountAmount",
+                    "type": "double",
+                    "required": false,
+                    "array": false,
+                    "min": 0,
+                    "max": 10000000,
+                    "default": 0
+                },
+                {
+                    "key": "requestHash",
+                    "type": "string",
+                    "size": 128,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "createdAt",
+                    "type": "string",
+                    "size": 64,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "updatedAt",
+                    "type": "string",
+                    "size": 64,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "pendingAt",
+                    "type": "string",
+                    "size": 64,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "confirmedAt",
+                    "type": "string",
+                    "size": 64,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "preparingAt",
+                    "type": "string",
+                    "size": 64,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "readyAt",
+                    "type": "string",
+                    "size": 64,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "outForDeliveryAt",
+                    "type": "string",
+                    "size": 64,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "deliveredAt",
+                    "type": "string",
+                    "size": 64,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "completedAt",
+                    "type": "string",
+                    "size": 64,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "cancelledAt",
+                    "type": "string",
+                    "size": 64,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "rewardRestoredAt",
+                    "type": "string",
+                    "size": 64,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "personalDiscountRestoredAt",
+                    "type": "string",
+                    "size": 64,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                }
+            ],
+            "indexes": [
+                {
+                    "key": "uid_created_idx",
+                    "type": "key",
+                    "attributes": [
+                        "uid",
+                        "createdAt"
+                    ],
+                    "orders": [
+                        "ASC",
+                        "DESC"
+                    ]
+                },
+                {
+                    "key": "createdAt_idx",
+                    "type": "key",
+                    "attributes": [
+                        "createdAt"
+                    ],
+                    "orders": [
+                        "DESC"
+                    ]
+                },
+                {
+                    "key": "orderId_idx",
+                    "type": "unique",
+                    "attributes": [
+                        "orderId"
+                    ],
+                    "orders": [
+                        "ASC"
+                    ]
+                }
+            ]
+        },
+        {
+            "$id": "order_status_audit",
+            "databaseId": "mekala_store",
+            "name": "Order Status Audit",
+            "enabled": true,
+            "documentSecurity": true,
+            "$permissions": [
+                "read(\"label:admin\")"
+            ],
+            "attributes": [
+                {
+                    "key": "orderId",
+                    "type": "string",
+                    "size": 128,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "fromStatus",
+                    "type": "string",
+                    "size": 32,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "toStatus",
+                    "type": "string",
+                    "size": 32,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "paymentStatus",
+                    "type": "string",
+                    "size": 32,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "cancellationReason",
+                    "type": "string",
+                    "size": 500,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "actorUid",
+                    "type": "string",
+                    "size": 64,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "actorEmail",
+                    "type": "string",
+                    "size": 254,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "changedAt",
+                    "type": "string",
+                    "size": 64,
+                    "required": true,
+                    "array": false
+                }
+            ],
+            "indexes": [
+                {
+                    "key": "orderId_idx",
+                    "type": "key",
+                    "attributes": [
+                        "orderId"
+                    ],
+                    "orders": [
+                        "ASC"
+                    ]
+                }
+            ]
+        },
+        {
+            "$id": "personal_discounts",
+            "databaseId": "mekala_store",
+            "name": "Personal Discounts",
+            "enabled": true,
+            "documentSecurity": true,
+            "$permissions": [
+                "read(\"label:admin\")"
+            ],
+            "attributes": [
+                {
+                    "key": "discountId",
+                    "type": "string",
+                    "size": 64,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "customerUid",
+                    "type": "string",
+                    "size": 64,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "discountType",
+                    "type": "string",
+                    "size": 20,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "discountValue",
+                    "type": "double",
+                    "required": true,
+                    "array": false,
+                    "min": 0,
+                    "max": 10000000
+                },
+                {
+                    "key": "percent",
+                    "type": "double",
+                    "required": false,
+                    "array": false,
+                    "min": 0,
+                    "max": 100,
+                    "default": 0
+                },
+                {
+                    "key": "title",
+                    "type": "string",
+                    "size": 80,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "description",
+                    "type": "string",
+                    "size": 500,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "minimumOrderAmount",
+                    "type": "double",
+                    "required": false,
+                    "array": false,
+                    "min": 0,
+                    "max": 10000000,
+                    "default": 0
+                },
+                {
+                    "key": "maximumDiscountAmount",
+                    "type": "double",
+                    "required": false,
+                    "array": false,
+                    "min": 0,
+                    "max": 10000000,
+                    "default": 0
+                },
+                {
+                    "key": "startsAt",
+                    "type": "string",
+                    "size": 16,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "expiresAt",
+                    "type": "string",
+                    "size": 16,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "active",
+                    "type": "boolean",
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "status",
+                    "type": "string",
+                    "size": 32,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "deleted",
+                    "type": "boolean",
+                    "required": false,
+                    "array": false,
+                    "default": false
+                },
+                {
+                    "key": "consumedByOrderId",
+                    "type": "string",
+                    "size": 128,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "reservedByOrderId",
+                    "type": "string",
+                    "size": 128,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "redeemedByUid",
+                    "type": "string",
+                    "size": 64,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "redeemedOrderId",
+                    "type": "string",
+                    "size": 128,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "lastRedeemedOrderId",
+                    "type": "string",
+                    "size": 128,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "lastRedeemedByUid",
+                    "type": "string",
+                    "size": 64,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "assignedAt",
+                    "type": "string",
+                    "size": 64,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "updatedAt",
+                    "type": "string",
+                    "size": 64,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "consumedAt",
+                    "type": "string",
+                    "size": 64,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "redeemedAt",
+                    "type": "string",
+                    "size": 64,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "reservedAt",
+                    "type": "string",
+                    "size": 64,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "deletedAt",
+                    "type": "string",
+                    "size": 64,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "lastRedeemedAt",
+                    "type": "string",
+                    "size": 64,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                }
+            ],
+            "indexes": [
+                {
+                    "key": "customerUid_idx",
+                    "type": "key",
+                    "attributes": [
+                        "customerUid"
+                    ],
+                    "orders": [
+                        "ASC"
+                    ]
+                },
+                {
+                    "key": "discountId_idx",
+                    "type": "unique",
+                    "attributes": [
+                        "discountId"
+                    ],
+                    "orders": [
+                        "ASC"
+                    ]
+                }
+            ]
+        },
+        {
+            "$id": "discount_redemptions",
+            "databaseId": "mekala_store",
+            "name": "Discount Redemptions",
+            "enabled": true,
+            "documentSecurity": true,
+            "$permissions": [
+                "read(\"label:admin\")"
+            ],
+            "attributes": [
+                {
+                    "key": "orderId",
+                    "type": "string",
+                    "size": 128,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "customerUid",
+                    "type": "string",
+                    "size": 64,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "discountId",
+                    "type": "string",
+                    "size": 64,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "discountType",
+                    "type": "string",
+                    "size": 20,
+                    "required": false,
+                    "array": false,
+                    "default": "percentage"
+                },
+                {
+                    "key": "discountValue",
+                    "type": "double",
+                    "required": false,
+                    "array": false,
+                    "min": 0,
+                    "max": 10000000,
+                    "default": 0
+                },
+                {
+                    "key": "status",
+                    "type": "string",
+                    "size": 32,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "reason",
+                    "type": "string",
+                    "size": 64,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "reservedAt",
+                    "type": "string",
+                    "size": 64,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "redeemedAt",
+                    "type": "string",
+                    "size": 64,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "restoredAt",
+                    "type": "string",
+                    "size": 64,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                }
+            ],
+            "indexes": [
+                {
+                    "key": "orderId_idx",
+                    "type": "key",
+                    "attributes": [
+                        "orderId"
+                    ],
+                    "orders": [
+                        "ASC"
+                    ]
+                },
+                {
+                    "key": "discountId_idx",
+                    "type": "key",
+                    "attributes": [
+                        "discountId"
+                    ],
+                    "orders": [
+                        "ASC"
+                    ]
+                }
+            ]
+        },
+        {
+            "$id": "reward_redemptions",
+            "databaseId": "mekala_store",
+            "name": "Reward Redemptions",
+            "enabled": true,
+            "documentSecurity": true,
+            "$permissions": [
+                "read(\"label:admin\")"
+            ],
+            "attributes": [
+                {
+                    "key": "rewardId",
+                    "type": "string",
+                    "size": 128,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "customerUid",
+                    "type": "string",
+                    "size": 64,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "orderId",
+                    "type": "string",
+                    "size": 128,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "rewardIndex",
+                    "type": "integer",
+                    "required": true,
+                    "array": false,
+                    "min": 0,
+                    "max": 10
+                },
+                {
+                    "key": "discountPercent",
+                    "type": "double",
+                    "required": true,
+                    "array": false,
+                    "min": 0,
+                    "max": 100
+                },
+                {
+                    "key": "status",
+                    "type": "string",
+                    "size": 32,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "reason",
+                    "type": "string",
+                    "size": 64,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "reservedAt",
+                    "type": "string",
+                    "size": 64,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "redeemedAt",
+                    "type": "string",
+                    "size": 64,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "restoredAt",
+                    "type": "string",
+                    "size": 64,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "updatedAt",
+                    "type": "string",
+                    "size": 64,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                }
+            ],
+            "indexes": [
+                {
+                    "key": "customerUid_idx",
+                    "type": "key",
+                    "attributes": [
+                        "customerUid"
+                    ],
+                    "orders": [
+                        "ASC"
+                    ]
+                },
+                {
+                    "key": "rewardId_idx",
+                    "type": "unique",
+                    "attributes": [
+                        "rewardId"
+                    ],
+                    "orders": [
+                        "ASC"
+                    ]
+                }
+            ]
+        },
+        {
+            "$id": "reward_history",
+            "databaseId": "mekala_store",
+            "name": "Reward History",
+            "enabled": true,
+            "documentSecurity": true,
+            "$permissions": [
+                "read(\"label:admin\")"
+            ],
+            "attributes": [
+                {
+                    "key": "rewardId",
+                    "type": "string",
+                    "size": 128,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "orderId",
+                    "type": "string",
+                    "size": 128,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "customerUid",
+                    "type": "string",
+                    "size": 64,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "status",
+                    "type": "string",
+                    "size": 32,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "discountPercent",
+                    "type": "double",
+                    "required": false,
+                    "array": false,
+                    "min": 0,
+                    "max": 100,
+                    "default": 0
+                },
+                {
+                    "key": "reason",
+                    "type": "string",
+                    "size": 64,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "createdAt",
+                    "type": "string",
+                    "size": 64,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                }
+            ],
+            "indexes": [
+                {
+                    "key": "rewardId_idx",
+                    "type": "key",
+                    "attributes": [
+                        "rewardId"
+                    ],
+                    "orders": [
+                        "ASC"
+                    ]
+                },
+                {
+                    "key": "orderId_idx",
+                    "type": "key",
+                    "attributes": [
+                        "orderId"
+                    ],
+                    "orders": [
+                        "ASC"
+                    ]
+                }
+            ]
+        },
+        {
+            "$id": "notification_targets",
+            "databaseId": "mekala_store",
+            "name": "Notification Targets",
+            "enabled": true,
+            "documentSecurity": true,
+            "$permissions": [
+                "create(\"users\")",
+                "read(\"label:admin\")"
+            ],
+            "attributes": [
+                {
+                    "key": "uid",
+                    "type": "string",
+                    "size": 64,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "targetId",
+                    "type": "string",
+                    "size": 64,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                },
+                {
+                    "key": "token",
+                    "type": "string",
+                    "size": 4096,
+                    "required": true,
+                    "array": false
+                },
+                {
+                    "key": "updatedAt",
+                    "type": "string",
+                    "size": 64,
+                    "required": false,
+                    "array": false,
+                    "default": ""
+                }
+            ],
+            "indexes": [
+                {
+                    "key": "uid_idx",
+                    "type": "key",
+                    "attributes": [
+                        "uid"
+                    ],
+                    "orders": [
+                        "ASC"
+                    ]
+                }
+            ]
+        }
+    ]
+}

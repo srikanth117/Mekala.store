@@ -1,0 +1,20 @@
+{
+  "name": "mekala-store",
+  "private": true,
+  "workspaces": [
+    "frontend",
+    "backend/functions"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace frontend",
+    "dev:frontend": "npm run dev --workspace frontend",
+    "appwrite:setup": "node backend/scripts/setup-appwrite.cjs",
+    "admin:role": "node backend/scripts/set-admin-role.cjs",
+    "build": "npm run build --workspace frontend",
+    "typecheck": "npm run typecheck --workspace frontend",
+    "test:backend": "npm test --workspace backend/functions"
+  },
+  "dependencies": {
+    "node-appwrite": "^32.6.0"
+  }
+}

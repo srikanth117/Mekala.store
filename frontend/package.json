@@ -1,0 +1,23 @@
+{
+  "name": "@mekala-store/frontend",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit --allowJs --checkJs false --jsx react-jsx --module ESNext --moduleResolution bundler --target ES2022 --lib DOM,DOM.Iterable,ES2022 src/main.jsx"
+  },
+  "dependencies": {
+    "appwrite": "^29.5.0",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.7",
+    "typescript": "^5.9.3",
+    "vite": "^8.0.3"
+  }
+}

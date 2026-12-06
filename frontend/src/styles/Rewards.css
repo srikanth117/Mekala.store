@@ -1,0 +1,63 @@
+.rewards-page { max-width: 900px; margin: 0 auto; }
+.rewards-heading { margin-bottom: 24px; }
+.rewards-heading .eyebrow { margin-bottom: 8px; color: var(--brand); font-weight: 700; }
+.rewards-heading h1 { margin-bottom: 8px; }
+.rewards-heading > p:last-child { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.7; }
+.rewards-account-card {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  padding: clamp(22px, 5vw, 36px);
+  border: 1px solid #f0d99c;
+  border-radius: 20px;
+  background: linear-gradient(115deg, #fff5d5, #fffaf1);
+}
+.rewards-account-title { display: flex; align-items: center; gap: 9px; color: var(--brand); font-size: 11px; font-weight: 800; letter-spacing: .06em; }
+.rewards-gift-icon { display: grid; width: 34px; height: 34px; place-items: center; border-radius: 50%; color: #fff; background: var(--brand); font-size: 18px; }
+.rewards-account-card h2 { margin: 3px 0 0; font-family: Manrope, sans-serif; font-size: clamp(21px, 3vw, 28px); }
+.rewards-account-card p { margin: 0; color: #66544a; font-size: 13px; line-height: 1.6; }
+.rewards-account-card .button { margin-top: 5px; }
+.rewards-notice { margin: 12px 0 32px; color: var(--muted); font-size: 12px; line-height: 1.7; }
+.rewards-notice.is-error { color: #a21f24; }
+.rewards-tiers > h2 { margin: 0 0 14px; font-family: Manrope, sans-serif; font-size: 17px; }
+.rewards-tier-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.rewards-tier-card { position: relative; display: grid; min-height: 145px; align-content: center; justify-items: center; gap: 5px; padding: 22px 14px 18px; border: 1px solid #efdfd3; border-radius: 17px; background: #fff; text-align: center; box-shadow: 0 8px 20px rgba(48, 34, 28, .04); }
+.rewards-tier-number { display: grid; width: 31px; height: 31px; place-items: center; margin-bottom: 3px; border-radius: 50%; color: var(--brand); background: #fff2c8; font-size: 12px; font-weight: 800; }
+.rewards-tier-card p { margin: 0; color: #554943; font-size: 12px; }
+.rewards-tier-card h3 { margin: 0; color: var(--brand); font-family: Manrope, sans-serif; font-size: 22px; }
+.rewards-tier-caption { color: #82766f; font-size: 10px; }
+.rewards-personal-status { width: fit-content; margin-top: 8px; }
+.rewards-personal-section { margin: 18px 0 32px; }
+.rewards-personal-heading { display: flex; align-items: end; justify-content: space-between; gap: 16px; margin-bottom: 12px; }
+.rewards-personal-heading h2 { margin: 3px 0 0; font-family: Manrope, sans-serif; font-size: 17px; }
+.rewards-personal-kicker { color: #47764a; font-size: 9px; font-weight: 800; letter-spacing: .12em; }
+.rewards-personal-status { display: inline-flex; min-height: 28px; align-items: center; padding: 0 10px; border-radius: 999px; color: #47764a; background: #edf5e9; font-size: 10px; font-weight: 800; }
+.rewards-personal-status.is-used { color: #776d67; background: #eeeae7; }
+.rewards-personal-status.is-expired { color: #a21f24; background: #f7e7e7; }
+.rewards-personal-status.is-inactive { color: #756d67; background: #efedea; }
+.rewards-personal-card { display: flex; align-items: center; gap: 14px; padding: 16px; border: 1px solid #bfd2bc; border-radius: 16px; background: #f4faf2; }
+.rewards-personal-list { display: grid; gap: 10px; }
+.rewards-personal-actions { display: grid; justify-items: end; gap: 8px; }
+.rewards-personal-icon { display: grid; width: 42px; height: 42px; flex: 0 0 42px; place-items: center; border-radius: 50%; color: #fff; background: #47764a; font-size: 18px; }
+.rewards-personal-copy { display: grid; flex: 1; min-width: 0; gap: 4px; }
+.rewards-personal-copy > strong { color: #4f3d32; font-size: 12px; }
+.rewards-personal-copy h3 { margin: 0; color: #47764a; font-family: Manrope, sans-serif; font-size: 20px; }
+.rewards-personal-copy p { margin: 2px 0 0; color: #71675f; font-size: 11px; line-height: 1.5; }
+.rewards-personal-conditions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.rewards-personal-conditions span { padding: 5px 8px; border: 1px solid #dbe5d7; border-radius: 999px; color: #5f695a; background: #fff; font-size: 9px; }
+.rewards-personal-action { display: inline-flex; min-width: 68px; min-height: 38px; align-items: center; justify-content: center; border-radius: 999px; color: #fff; background: var(--brand); font-size: 11px; font-weight: 800; }
+.rewards-personal-disabled { display: inline-flex; min-width: 68px; min-height: 38px; align-items: center; justify-content: center; border-radius: 999px; color: #817770; background: #eae6e2; font-size: 10px; font-weight: 800; }
+.rewards-personal-status.is-applied { color: #8a641c; background: #fff5df; }
+.rewards-used-section { margin-top: 32px; }
+.rewards-used-section > h2 { margin: 0 0 12px; font-family: Manrope, sans-serif; font-size: 17px; }
+.rewards-used-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+.rewards-used-card { display: grid; gap: 5px; padding: 14px; border: 1px solid #e8dfd8; border-radius: 13px; background: #fff; }
+.rewards-used-card strong { color: #514741; font-size: 12px; }
+.rewards-used-card span { color: var(--brand); font-weight: 800; font-size: 14px; }
+.rewards-used-card small { color: var(--muted); font-size: 10px; }
+@media (max-width: 520px) {
+  .rewards-tier-grid { grid-template-columns: 1fr; }
+  .rewards-tier-card { min-height: 120px; }
+  .rewards-personal-card { align-items: flex-start; flex-wrap: wrap; }
+  .rewards-personal-actions { width: 100%; grid-template-columns: auto auto; justify-content: flex-start; margin-left: 56px; }
+}

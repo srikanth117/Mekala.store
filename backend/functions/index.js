@@ -13,14 +13,17 @@ const { notifyCustomersOnOrderStatusChange } = require("./orderStatusNotificatio
 const { verifyAdminHandler } = require("./adminAuth");
 const {
   adminDashboardHandler,
+  adminGetOrderAuditHandler,
   adminGrantAdminAccessHandler,
   adminListCustomersHandler,
   adminListOrdersHandler,
   adminListProductsHandler,
+  adminRejectAdminRequestHandler,
   adminDeleteProductHandler,
   adminUpdateProductHandler,
   adminSavePersonalDiscountHandler,
   adminDeletePersonalDiscountHandler,
+  adminToggleCustomerStatusHandler,
 } = require("./adminDashboard");
 
 const routes = {
@@ -32,7 +35,9 @@ const routes = {
   "/sendNotification": sendNotificationHandler,
   "/verifyAdmin": verifyAdminHandler,
   "/adminDashboard": adminDashboardHandler,
+  "/adminGetOrderAudit": adminGetOrderAuditHandler,
   "/adminGrantAdminAccess": adminGrantAdminAccessHandler,
+  "/adminRejectAdminRequest": adminRejectAdminRequestHandler,
   "/adminListOrders": adminListOrdersHandler,
   "/adminListProducts": adminListProductsHandler,
   "/adminUpdateProduct": adminUpdateProductHandler,
@@ -40,6 +45,7 @@ const routes = {
   "/adminListCustomers": adminListCustomersHandler,
   "/adminSavePersonalDiscount": adminSavePersonalDiscountHandler,
   "/adminDeletePersonalDiscount": adminDeletePersonalDiscountHandler,
+  "/adminToggleCustomerStatus": adminToggleCustomerStatusHandler,
 };
 
 function parseBody(req) {

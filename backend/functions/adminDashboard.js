@@ -102,22 +102,95 @@ async function listAllAuthUsers(users, maxUsers = 500) {
   return allUsers;
 }
 
+function toIstDate(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
 async function adminDashboardHandler(context) {
   await requireAdmin(context);
   const { tablesDB, databaseId } = context;
-  const [orders, products, profiles] = await Promise.all([
+  const [orders, products, profiles, adminRequests] = await Promise.all([
     loadOrders(tablesDB, databaseId, 200),
     loadProducts(tablesDB, databaseId),
     listAllRows(tablesDB, databaseId, COLLECTIONS.users),
+    listAllRows(tablesDB, databaseId, COLLECTIONS.adminAccessRequests).catch(() => []),
   ]);
+
+  const today = getLocalDate();
+  const statusBreakdown = {};
+  const productTotals = new Map();
+  let totalRevenue = 0;
+  let collectedRevenue = 0;
+  let pendingPayments = 0;
+  let todayOrders = 0;
+  let todayRevenue = 0;
+
+  orders.forEach((order) => {
+    const status = order.status || "pending_confirmation";
+    statusBreakdown[status] = (statusBreakdown[status] || 0) + 1;
+
+    const orderDate = toIstDate(order.createdAt);
+    const isCancelled = status === "cancelled";
+    const orderTotal = Number(order.total || 0);
+
+    if (orderDate === today) {
+      todayOrders += 1;
+      if (!isCancelled) todayRevenue += orderTotal;
+    }
+
+    if (!isCancelled) {
+      totalRevenue += orderTotal;
+      if (order.paymentStatus === "collected") {
+        collectedRevenue += orderTotal;
+      } else {
+        pendingPayments += 1;
+      }
+      (order.items || []).forEach((item) => {
+        const key = item.id || item.name || "cut";
+        const quantity = Number(item.quantity || 1);
+        const lineRevenue = Number(item.lineTotal ?? Number(item.price || 0) * quantity);
+        const current = productTotals.get(key) || {
+          id: key,
+          name: item.name || "Product",
+          category: item.category || "",
+          quantity: 0,
+          revenue: 0,
+        };
+        current.quantity += quantity;
+        current.revenue += lineRevenue;
+        productTotals.set(key, current);
+      });
+    }
+  });
+
+  const topProducts = [...productTotals.values()]
+    .sort((left, right) => right.quantity - left.quantity || right.revenue - left.revenue)
+    .slice(0, 5);
+
   return {
     metrics: {
       recentOrders: orders.length,
       openOrders: orders.filter((order) => !["delivered", "completed", "cancelled"].includes(order.status)).length,
       products: products.length,
       customers: profiles.filter((profile) => profile.role !== "admin").length,
+      totalRevenue: Math.round(totalRevenue * 100) / 100,
+      collectedRevenue: Math.round(collectedRevenue * 100) / 100,
+      pendingPayments,
+      todayOrders,
+      todayRevenue: Math.round(todayRevenue * 100) / 100,
+      pendingAdminRequests: adminRequests.filter((request) => (request.status || "pending") === "pending").length,
     },
-    recentOrders: orders.slice(0, 8),
+    statusBreakdown,
+    topProducts,
+    recentOrders: orders.slice(0, 10),
   };
 }
 
@@ -572,17 +645,89 @@ async function adminGrantAdminAccessHandler(context) {
     });
   }
 
+  const requestSnapshot = await getRowOrNull(tablesDB, databaseId, COLLECTIONS.adminAccessRequests, user.$id);
+  if (requestSnapshot) {
+    await tablesDB.updateRow({
+      databaseId,
+      tableId: COLLECTIONS.adminAccessRequests,
+      rowId: user.$id,
+      data: { status: "approved" },
+    });
+  }
+
   return { uid: user.$id, email: user.email || email.trim(), alreadyAdmin };
+}
+
+async function adminRejectAdminRequestHandler(context) {
+  await requireAdmin(context);
+  const { data = {}, tablesDB, databaseId } = context;
+  const uid = typeof data.uid === "string" ? data.uid.trim() : "";
+  if (!uid || !/^[A-Za-z0-9_.-]{1,64}$/.test(uid)) {
+    throw new FunctionError("invalid-argument", "Choose a valid admin access request.");
+  }
+  const existing = await getRowOrNull(tablesDB, databaseId, COLLECTIONS.adminAccessRequests, uid);
+  if (!existing) {
+    throw new FunctionError("not-found", "Admin access request could not be found.");
+  }
+  await tablesDB.updateRow({
+    databaseId,
+    tableId: COLLECTIONS.adminAccessRequests,
+    rowId: uid,
+    data: { status: "rejected" },
+  });
+  return { uid, status: "rejected" };
+}
+
+async function adminToggleCustomerStatusHandler(context) {
+  await requireAdmin(context);
+  const { data = {}, tablesDB, databaseId, users } = context;
+  const uid = typeof data.uid === "string" ? data.uid.trim() : "";
+  const disabled = Boolean(data.disabled);
+  if (!uid || !/^[A-Za-z0-9_.-]{1,64}$/.test(uid)) {
+    throw new FunctionError("invalid-argument", "Choose a valid customer account.");
+  }
+
+  const targetUser = await users.get({ userId: uid });
+  const profile = await getRowOrNull(tablesDB, databaseId, COLLECTIONS.users, uid);
+  const isTargetAdmin = (Array.isArray(targetUser?.labels) && targetUser.labels.includes("admin"))
+    || profile?.role === "admin";
+  if (isTargetAdmin) {
+    throw new FunctionError("permission-denied", "Administrator accounts cannot be disabled from customer management.");
+  }
+
+  await users.updateStatus({ userId: uid, status: !disabled });
+  return { uid, disabled };
+}
+
+async function adminGetOrderAuditHandler(context) {
+  await requireAdmin(context);
+  const { data = {}, tablesDB, databaseId } = context;
+  const orderId = typeof data.orderId === "string" ? data.orderId.trim() : "";
+  if (!orderId || !/^[A-Za-z0-9_.-]{1,128}$/.test(orderId)) {
+    throw new FunctionError("invalid-argument", "Choose a valid order.");
+  }
+  const response = await tablesDB.listRows({
+    databaseId,
+    tableId: COLLECTIONS.orderStatusAudit,
+    queries: [Query.equal("orderId", orderId), Query.limit(100)],
+  });
+  const history = [...response.rows].sort((left, right) =>
+    String(right.changedAt || "").localeCompare(String(left.changedAt || "")),
+  );
+  return { orderId, history };
 }
 
 module.exports = {
   adminDashboardHandler,
   adminDeletePersonalDiscountHandler,
   adminDeleteProductHandler,
+  adminGetOrderAuditHandler,
   adminGrantAdminAccessHandler,
   adminListCustomersHandler,
   adminListOrdersHandler,
   adminListProductsHandler,
+  adminRejectAdminRequestHandler,
   adminSavePersonalDiscountHandler,
+  adminToggleCustomerStatusHandler,
   adminUpdateProductHandler,
 };

@@ -6,6 +6,7 @@ const {
   getPersonalDiscountAmount,
   isDiscountEligible,
   normalizeItems,
+  validateOrderInput,
   validateRequestedItems,
 } = require("./createOrder");
 
@@ -84,4 +85,25 @@ test("order item validation rejects duplicates and invalid quantities", () => {
   assert.throws(() => validateRequestedItems([{ id: "goat-curry-cut", quantity: 0 }]), {
     code: "invalid-argument",
   });
+});
+
+test("order input accepts any today or future non-Sunday date and rejects past dates", () => {
+  const auth = { token: { email: "buyer@example.com", phone_number: "+917799272575" } };
+  const futureDate = "2099-05-13"; // Wednesday
+  const valid = validateOrderInput({
+    customerName: "Ravi",
+    address: "Indiramma Colony, Siddipet",
+    deliveryDate: futureDate,
+    fulfillment: "Delivery",
+    paymentMethod: "cash_on_delivery",
+  }, auth);
+  assert.equal(valid.deliveryDate, futureDate);
+
+  assert.throws(() => validateOrderInput({
+    customerName: "Ravi",
+    address: "Indiramma Colony, Siddipet",
+    deliveryDate: "2020-01-05",
+    fulfillment: "Delivery",
+    paymentMethod: "cash_on_delivery",
+  }, auth), { code: "invalid-argument" });
 });

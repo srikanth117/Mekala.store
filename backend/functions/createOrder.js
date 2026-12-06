@@ -180,9 +180,8 @@ function validateOrderInput(data, auth) {
   if (address.length < 5 || address.length > 500) {
     fail("invalid-argument", "Enter a delivery address between 5 and 500 characters.");
   }
-  if (!isValidDate(deliveryDate) || deliveryDate <= getLocalDate()
-    || new Date(`${deliveryDate}T00:00:00.000Z`).getUTCDay() !== 0) {
-    fail("invalid-argument", "Choose a future Sunday delivery date.");
+  if (!isValidDate(deliveryDate) || deliveryDate < getLocalDate()) {
+    fail("invalid-argument", "Choose today or an upcoming delivery date.");
   }
   if (!["Pickup", "Delivery"].includes(fulfillment)) {
     fail("invalid-argument", "Choose Pickup or Delivery fulfillment.");
@@ -566,5 +565,6 @@ module.exports = {
   getRewardDocId,
   isDiscountEligible,
   normalizeItems,
+  validateOrderInput,
   validateRequestedItems,
 };

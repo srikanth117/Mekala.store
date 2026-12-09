@@ -4,6 +4,7 @@ import Sidebar from "../components/Sidebar.jsx";
 import SearchBar from "../components/SearchBar.jsx";
 import { useCart } from "../hooks/useCart.js";
 import { useProducts } from "../hooks/useProducts.js";
+import { defaultCategories, getProductCategories } from "../services/productService.js";
 import { applySeo, buildBreadcrumbJsonLd, getSiteUrl } from "../utils/seo.js";
 
 export default function Products() {
@@ -14,11 +15,23 @@ export default function Products() {
     : "";
   const initialCategory = params.get("category") || categoryPath || "All cuts";
   const [category, setCategory] = useState(initialCategory);
+  const [categories, setCategories] = useState(defaultCategories);
+  const [categoryError, setCategoryError] = useState("");
   const [sort, setSort] = useState("featured");
   const { addToCart, cartReady } = useCart();
   const { products, error } = useProducts();
+  useEffect(() => {
+    let active = true;
+    getProductCategories()
+      .then((result) => { if (active) setCategories(result); })
+      .catch((loadError) => { if (active) setCategoryError(loadError?.message || "Could not load store categories."); });
+    return () => { active = false; };
+  }, []);
   const filteredProducts = useMemo(() => products.filter((product) => {
-    const matchesCategory = category === "All cuts" || product.category === category;
+    const matchesVisibleCategory = categories.includes(product.category);
+    const matchesCategory = category === "All cuts"
+      ? matchesVisibleCategory
+      : product.category === category && matchesVisibleCategory;
     const matchesQuery = `${product.name} ${product.category}`.toLowerCase().includes(query.toLowerCase());
     return matchesCategory && matchesQuery;
   }).sort((a, b) => {
@@ -26,7 +39,7 @@ export default function Products() {
     if (sort === "price-high") return b.price - a.price;
     if (sort === "newest") return String(b.id).localeCompare(String(a.id));
     return 0;
-  }), [category, query, sort, products]);
+  }), [category, categories, query, sort, products]);
 
   useEffect(() => {
     const siteUrl = getSiteUrl();
@@ -90,8 +103,9 @@ export default function Products() {
         <SearchBar />
       </div>
       {error && <p className="catalog-load-error" role="alert">The product catalog could not be refreshed: {error}</p>}
+      {categoryError && <p className="catalog-load-error" role="alert">Store categories could not be refreshed: {categoryError}</p>}
       <div className="catalog-layout">
-        <Sidebar selected={category} onSelect={setCategory} />
+        <Sidebar categories={categories} selected={category} onSelect={setCategory} />
         <div>
           <div className="shop-toolbar">
             <p>{filteredProducts.length} {filteredProducts.length === 1 ? "cut" : "cuts"}</p>

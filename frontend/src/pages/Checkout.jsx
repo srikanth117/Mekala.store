@@ -7,6 +7,7 @@ import {
   getPersonalDiscounts,
   getRewardProgress,
 } from "../services/orderService.js";
+import { getStoreCheckoutConfig, validateStoreCoupon } from "../services/storeCheckoutService.js";
 import { formatPrice } from "../utils/formatPrice.js";
 import "../styles/Checkout.css";
 
@@ -68,6 +69,21 @@ export default function Checkout() {
   const [personalDiscounts, setPersonalDiscounts] = useState([]);
   const [personalDiscountId, setPersonalDiscountId] = useState("");
   const [rewardApplied, setRewardApplied] = useState(false);
+  const [couponInput, setCouponInput] = useState("");
+  const [appliedCoupon, setAppliedCoupon] = useState(null);
+  const [couponMessage, setCouponMessage] = useState("");
+  const [couponLoading, setCouponLoading] = useState(false);
+  const [checkoutSettings, setCheckoutSettings] = useState({
+    taxEnabled: false,
+    taxLabel: "GST",
+    taxRate: 0,
+    defaultShippingCharge: 0,
+    freeShippingThreshold: 1000,
+  });
+  const [shippingMethods, setShippingMethods] = useState([]);
+  const [shippingMethodRecordKey, setShippingMethodRecordKey] = useState("");
+  const [checkoutConfigReady, setCheckoutConfigReady] = useState(false);
+  const [checkoutConfigError, setCheckoutConfigError] = useState("");
   const [loadingOffers, setLoadingOffers] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState("");
@@ -86,8 +102,45 @@ export default function Checkout() {
   const rewardDiscount = rewardApplied
     ? Math.round(subtotal * rewardPercent) / 100
     : 0;
-  const activeDiscountAmount = personalDiscountId ? personalDiscountAmount : rewardDiscount;
-  const total = Math.round((subtotal - activeDiscountAmount) * 100) / 100;
+  const currentCoupon = appliedCoupon?.subtotal === subtotal ? appliedCoupon : null;
+  const activeDiscountAmount = currentCoupon
+    ? currentCoupon.discountAmount
+    : personalDiscountId ? personalDiscountAmount : rewardDiscount;
+  const discountedSubtotal = Math.max(0, Math.round((subtotal - activeDiscountAmount) * 100) / 100);
+  const selectedShippingMethod = shippingMethods.find((method) => method.recordKey === shippingMethodRecordKey) || null;
+  const shippingThreshold = selectedShippingMethod
+    ? Number(selectedShippingMethod.freeShippingThreshold) || 0
+    : Number(checkoutSettings.freeShippingThreshold ?? 1000);
+  const deliveryCharge = selectedShippingMethod
+    ? Number(selectedShippingMethod.charge) || 0
+    : Number(checkoutSettings.defaultShippingCharge) || 0;
+  const qualifiesForFreeShipping = shippingThreshold > 0 && discountedSubtotal >= shippingThreshold;
+  const shippingCharge = fulfillment === "Delivery"
+    && !qualifiesForFreeShipping
+    ? deliveryCharge
+    : 0;
+  const taxAmount = checkoutSettings.taxEnabled
+    ? Math.round(discountedSubtotal * (Number(checkoutSettings.taxRate) || 0)) / 100
+    : 0;
+  const total = Math.round((discountedSubtotal + shippingCharge + taxAmount) * 100) / 100;
+
+  useEffect(() => {
+    let active = true;
+    getStoreCheckoutConfig()
+      .then((config) => {
+        if (!active) return;
+        setCheckoutSettings((current) => ({ ...current, ...(config?.settings || {}) }));
+        const methods = config?.shippingMethods || [];
+        setShippingMethods(methods);
+        setShippingMethodRecordKey((current) => current || methods[0]?.recordKey || "");
+        setCheckoutConfigReady(true);
+      })
+      .catch((error) => {
+        if (!active) return;
+        setCheckoutConfigError(error?.message || "Checkout pricing could not be loaded.");
+      });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     setCustomerName(user?.displayName || "");
@@ -140,6 +193,31 @@ export default function Checkout() {
     }
   }
 
+  async function handleApplyCoupon() {
+    setCouponMessage("");
+    if (!user) {
+      setCouponMessage("Sign in to apply a coupon.");
+      return;
+    }
+    if (!couponInput.trim()) {
+      setCouponMessage("Enter a coupon code.");
+      return;
+    }
+    setCouponLoading(true);
+    try {
+      const coupon = await validateStoreCoupon(couponInput, subtotal);
+      setAppliedCoupon({ ...coupon, subtotal });
+      setPersonalDiscountId("");
+      setRewardApplied(false);
+      setCouponMessage(`${coupon.code} applied — ${formatPrice(coupon.discountAmount)} off.`);
+    } catch (error) {
+      setAppliedCoupon(null);
+      setCouponMessage(error?.message || "This coupon could not be applied.");
+    } finally {
+      setCouponLoading(false);
+    }
+  }
+
   function buildWhatsAppOrderUrl({ orderId = "", customItems = items, customTotal = total, customSubtotal = subtotal, customDiscount = activeDiscountAmount } = {}) {
     const lines = [
       orderId ? `*Mekala.Store Order #${String(orderId).slice(-8)}*` : "*New Order — Mekala.Store*",
@@ -157,6 +235,8 @@ export default function Checkout() {
       "",
       `Subtotal: ${formatPrice(customSubtotal)}`,
       customDiscount > 0 ? `Discount: −${formatPrice(customDiscount)}` : "",
+      shippingCharge > 0 ? `Delivery: ${formatPrice(shippingCharge)}` : "",
+      taxAmount > 0 ? `${checkoutSettings.taxLabel || "Tax"}: ${formatPrice(taxAmount)}` : "",
       `*Total: ${formatPrice(customTotal)}*`,
     ].filter(Boolean);
 
@@ -200,6 +280,10 @@ export default function Checkout() {
       setMessage("Your basket is empty or still syncing.");
       return;
     }
+    if (!checkoutConfigReady) {
+      setMessage(checkoutConfigError || "Checkout pricing is still loading. Please try again.");
+      return;
+    }
     setSubmitting(true);
     try {
       const placedOrder = await createCashOnDeliveryOrder({
@@ -217,6 +301,8 @@ export default function Checkout() {
         fulfillment,
         paymentMethod,
         upiTransactionId,
+        couponCode: currentCoupon?.code || "",
+        shippingMethodRecordKey: fulfillment === "Delivery" ? shippingMethodRecordKey : "",
       });
       await clearCart();
       setOrder(placedOrder);
@@ -397,6 +483,18 @@ export default function Checkout() {
                   <span><strong>Home Delivery</strong><small>Freshly packed daily, 6:00 AM–8:00 PM</small></span>
                 </label>
               </fieldset>
+              {fulfillment === "Delivery" && shippingMethods.length > 0 && (
+                <label className="checkout-shipping-method">
+                  Delivery method
+                  <select value={shippingMethodRecordKey} onChange={(event) => setShippingMethodRecordKey(event.target.value)}>
+                    {shippingMethods.map((method) => (
+                      <option key={method.recordKey} value={method.recordKey}>
+                        {method.name} · {formatPrice(method.charge)}{method.deliveryEstimate ? ` · ${method.deliveryEstimate}` : ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
             </section>
 
             <section className="checkout-card">
@@ -445,7 +543,7 @@ export default function Checkout() {
                     : `${discount.discountValue}% off`;
                   return (
                     <label className={personalDiscountId === id ? "checkout-offer is-selected" : "checkout-offer"} key={id}>
-                      <input type="radio" name="discount" checked={personalDiscountId === id} onChange={() => { setPersonalDiscountId(id); setRewardApplied(false); }} />
+                      <input type="radio" name="discount" checked={personalDiscountId === id} onChange={() => { setPersonalDiscountId(id); setRewardApplied(false); setAppliedCoupon(null); }} />
                       <span><strong>{discount.title || "Personal offer"}</strong><small>{value}</small></span>
                     </label>
                   );
@@ -456,22 +554,46 @@ export default function Checkout() {
 
             {!personalDiscountId && rewardPercent > 0 && (
               <label className={rewardApplied ? "checkout-offer is-selected" : "checkout-offer"}>
-                <input type="checkbox" checked={rewardApplied} onChange={(event) => setRewardApplied(event.target.checked)} />
+                <input type="checkbox" checked={rewardApplied} onChange={(event) => { setRewardApplied(event.target.checked); if (event.target.checked) setAppliedCoupon(null); }} />
                 <span><strong>Account reward</strong><small>{rewardPercent}% off</small></span>
               </label>
             )}
 
+            <section className="checkout-offers">
+              <h3>Coupon code</h3>
+              <div className="checkout-coupon-row">
+                <input
+                  aria-label="Coupon code"
+                  autoCapitalize="characters"
+                  maxLength="32"
+                  placeholder="Enter code"
+                  value={couponInput}
+                  onChange={(event) => setCouponInput(event.target.value.toUpperCase())}
+                />
+                <button className="button button-secondary" disabled={couponLoading || !couponInput.trim()} onClick={handleApplyCoupon} type="button">
+                  {couponLoading ? "Checking..." : currentCoupon ? "Applied" : "Apply"}
+                </button>
+              </div>
+              {couponMessage && <p className={currentCoupon ? "checkout-success-note" : "checkout-error"} role="status">{couponMessage}</p>}
+              {appliedCoupon && !currentCoupon && <p className="checkout-error" role="status">Basket changed. Apply the coupon again.</p>}
+              {currentCoupon && <button className="plain-button" type="button" onClick={() => { setAppliedCoupon(null); setCouponMessage(""); }}>Remove coupon</button>}
+            </section>
+
             {loadingOffers && <p className="muted-copy small-copy">Loading rewards and offers...</p>}
+            {checkoutConfigError && <p className="checkout-error" role="alert">Checkout pricing could not load: {checkoutConfigError}</p>}
 
             <div className="checkout-totals">
               <p><span>Subtotal</span><strong>{formatPrice(subtotal)}</strong></p>
               {personalDiscountId && <p className="checkout-discount"><span>Personal offer</span><strong>−{formatPrice(personalDiscountAmount)}</strong></p>}
               {rewardApplied && <p className="checkout-discount"><span>Account reward</span><strong>−{formatPrice(rewardDiscount)}</strong></p>}
+              {currentCoupon && <p className="checkout-discount"><span>Coupon {currentCoupon.code}</span><strong>−{formatPrice(currentCoupon.discountAmount)}</strong></p>}
+              {shippingCharge > 0 && <p><span>Delivery</span><strong>{formatPrice(shippingCharge)}</strong></p>}
+              {taxAmount > 0 && <p><span>{checkoutSettings.taxLabel || "Tax"}</span><strong>{formatPrice(taxAmount)}</strong></p>}
               <p className="checkout-grand-total"><span>Total</span><strong>{formatPrice(total)}</strong></p>
             </div>
 
             <div className="checkout-actions-stack">
-              <button className="button button-primary checkout-submit" disabled={submitting} form="checkout-form" type="submit">
+              <button className="button button-primary checkout-submit" disabled={submitting || !checkoutConfigReady} form="checkout-form" type="submit">
                 {submitting ? "Placing order..." : `Place order · ${formatPrice(total)}`}
               </button>
               <button className="checkout-whatsapp-button" onClick={handleOrderOnWhatsApp} type="button">

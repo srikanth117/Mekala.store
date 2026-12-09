@@ -36,6 +36,7 @@ export const COLLECTIONS = {
   rewardRedemptions: "reward_redemptions",
   rewardHistory: "reward_history",
   notificationTargets: "notification_targets",
+  adminData: "admin_data",
 };
 
 export const appwriteConfigured = Boolean(

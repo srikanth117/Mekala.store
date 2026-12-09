@@ -55,7 +55,15 @@ export async function listAdminOrders(maximum = 100) {
 }
 
 export async function listAdminProducts() {
-  return { products: await getProducts() };
+  const [products, categoryRecords] = await Promise.all([
+    getProducts(),
+    listAdminModuleRecords("categories"),
+  ]);
+  const categories = [...new Set([
+    ...products.map((product) => product.category),
+    ...categoryRecords.filter((category) => category.active !== false).map((category) => category.name),
+  ].filter(Boolean))];
+  return { products, categories };
 }
 
 export function getAdminActionErrorMessage(error, fallback) {
@@ -188,6 +196,34 @@ export async function rejectAdminRequest(uid) {
 
 export async function toggleCustomerStatus(uid, disabled) {
   return executeStoreFunction("/adminToggleCustomerStatus", { uid, disabled });
+}
+
+export async function listAdminModuleRecords(module) {
+  const result = await executeStoreFunction("/adminManageModuleRecord", { operation: "list", module });
+  return result?.records || [];
+}
+
+export async function saveAdminModuleRecord(module, recordKey, record) {
+  const result = await executeStoreFunction("/adminManageModuleRecord", {
+    operation: "save",
+    module,
+    recordKey,
+    record,
+  });
+  return result?.record;
+}
+
+export async function deleteAdminModuleRecord(module, recordKey) {
+  return executeStoreFunction("/adminManageModuleRecord", { operation: "delete", module, recordKey });
+}
+
+export async function broadcastAdminNotification({ title, message, imageUrl, clickLink }) {
+  return executeStoreFunction("/adminBroadcastNotification", {
+    title,
+    message,
+    ...(imageUrl ? { imageUrl } : {}),
+    ...(clickLink ? { clickLink } : {}),
+  });
 }
 
 export async function listAdminCustomers() {

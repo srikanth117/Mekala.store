@@ -1,10 +1,9 @@
-const categories = ["All cuts", "Goat", "Sheep", "Mutton"];
-
-export default function Sidebar({ selected = "All cuts", onSelect = () => {} }) {
+export default function Sidebar({ categories = [], selected = "All cuts", onSelect = () => {} }) {
+  const options = ["All cuts", ...categories];
   return (
     <aside className="sidebar">
       <h2>Shop by category</h2>
-      {categories.map((category) => (
+      {options.map((category) => (
         <button
           className={selected === category ? "sidebar-link is-active" : "sidebar-link"}
           key={category}

@@ -191,6 +191,8 @@ export async function createCashOnDeliveryOrder({
   fulfillment: requestedFulfillment,
   paymentMethod = "cash_on_delivery",
   upiTransactionId = "",
+  couponCode = "",
+  shippingMethodRecordKey = "",
 }) {
   const authUser = await getCurrentUser();
   if (!authUser || authUser.uid !== user?.uid) {
@@ -226,6 +228,8 @@ export async function createCashOnDeliveryOrder({
       rewardPercent: rewardApplied ? Number(rewardPercent) : 0,
       personalDiscountApplied: Boolean(personalDiscountApplied),
       ...(personalDiscountApplied ? { personalDiscountId } : {}),
+      ...(couponCode ? { couponCode: couponCode.trim().toUpperCase() } : {}),
+      ...(shippingMethodRecordKey ? { shippingMethodRecordKey } : {}),
       paymentMethod,
       upiTransactionId: paymentMethod === "upi" ? upiTransactionId.trim() : "",
     });

@@ -4,11 +4,19 @@ import {
   Query,
   appwriteConfig,
   appwriteConfigured,
+  executeStoreFunction,
   getAppwriteTablesDB,
 } from "./appwrite.js";
 
 export const products = defaultProducts;
+export const defaultCategories = ["Goat", "Sheep", "Mutton"];
 let catalog = defaultProducts;
+
+export async function getProductCategories() {
+  if (!appwriteConfigured) return defaultCategories;
+  const result = await executeStoreFunction("/storeCategories");
+  return Array.isArray(result?.categories) ? result.categories : [];
+}
 
 export async function getProducts() {
   const productsById = new Map(defaultProducts.map((product) => [product.id, product]));

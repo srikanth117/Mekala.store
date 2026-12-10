@@ -65,6 +65,13 @@ const sections = {
 
 const coreSections = new Set(["overview", "orders", "products", "customers"]);
 
+function normalizeWhatsAppPhone(value) {
+  let digits = String(value || "").replace(/\D/g, "");
+  if (digits.startsWith("91") && digits.length === 12) digits = digits.slice(2);
+  if (digits.length === 10) digits = `91${digits}`;
+  return digits;
+}
+
 function KpiIcon({ kind }) {
   const icons = {
     rupee: <path d="M7 5h10M7 9.5h10M11 5c2.2 0 3.5 1.1 3.5 3S13.2 11 11 11H8l6.5 8" />,
@@ -346,19 +353,40 @@ function ProductsTable({
   );
 }
 
-function CustomersTable({ customers, onInspectCustomer, onAddDiscount, onToggleStatus, togglingUid }) {
+function CustomersTable({
+  customers,
+  selectedIds = [],
+  onToggleSelect,
+  onToggleSelectAll,
+  onInspectCustomer,
+  onAddDiscount,
+  onToggleStatus,
+  onSendReminder,
+  togglingUid,
+}) {
   if (!customers?.length) return <div className="admin-empty">No customer accounts match the current view.</div>;
+
+  const allSelected = customers.every((customer) => selectedIds.includes(customer.uid));
 
   return (
     <div className="admin-table-wrap">
       <table className="admin-table admin-enterprise-table">
         <thead>
           <tr>
+            <th className="admin-col-check">
+              <input
+                type="checkbox"
+                aria-label="Select all visible customers"
+                checked={allSelected}
+                onChange={() => onToggleSelectAll?.(customers)}
+              />
+            </th>
             <th>CUSTOMER</th>
             <th>CONTACT</th>
             <th>JOINED</th>
             <th>ORDERS</th>
-            <th>TOTAL SPENDING</th>
+            <th>CUSTOMER BUSINESS</th>
+            <th>PAYMENT SUMMARY</th>
             <th>REWARDS &amp; OFFERS</th>
             <th>STATUS</th>
             <th>ACTIONS</th>
@@ -366,7 +394,15 @@ function CustomersTable({ customers, onInspectCustomer, onAddDiscount, onToggleS
         </thead>
         <tbody>
           {customers.map((customer) => (
-            <tr key={customer.uid}>
+            <tr key={customer.uid} className={selectedIds.includes(customer.uid) ? "is-selected" : ""}>
+              <td className="admin-col-check">
+                <input
+                  type="checkbox"
+                  aria-label={`Select customer ${customer.displayName || customer.email || customer.uid}`}
+                  checked={selectedIds.includes(customer.uid)}
+                  onChange={() => onToggleSelect?.(customer.uid)}
+                />
+              </td>
               <td>
                 <strong>{customer.displayName || customer.email || "Customer"}</strong>
                 <small className="admin-cell-subtitle">{customer.uid.slice(0, 12)}…</small>
@@ -381,6 +417,15 @@ function CustomersTable({ customers, onInspectCustomer, onAddDiscount, onToggleS
                 <small className="admin-cell-subtitle">{customer.completedOrders || 0} completed</small>
               </td>
               <td><strong>{formatPrice(customer.totalSpending)}</strong></td>
+              <td>
+                <div className="admin-customer-payment">
+                  <span>Paid<strong>{formatPrice(customer.paidTotal)}</strong></span>
+                  <span>Due<strong>{formatPrice(customer.dueTotal)}</strong></span>
+                  {customer.refundedTotal > 0 && (
+                    <span>Refunded<strong>{formatPrice(customer.refundedTotal)}</strong></span>
+                  )}
+                </div>
+              </td>
               <td>
                 <strong>{customer.pendingReward || "—"}</strong>
                 <small className="admin-cell-subtitle">
@@ -399,6 +444,9 @@ function CustomersTable({ customers, onInspectCustomer, onAddDiscount, onToggleS
                   </button>
                   <button className="admin-small-button" type="button" onClick={() => onAddDiscount(customer)}>
                     + Discount
+                  </button>
+                  <button className="admin-small-button" type="button" onClick={() => onSendReminder(customer)}>
+                    Reminder
                   </button>
                   <button
                     className={`admin-small-button${customer.disabled ? "" : " is-danger"}`}
@@ -484,7 +532,14 @@ export default function AdminDashboard() {
   const [customerSearch, setCustomerSearch] = useState("");
   const [customerStatusFilter, setCustomerStatusFilter] = useState("all");
   const [customerSort, setCustomerSort] = useState("newest");
+  const [selectedCustomerUids, setSelectedCustomerUids] = useState([]);
   const [togglingCustomerUid, setTogglingCustomerUid] = useState("");
+  const [customerReminder, setCustomerReminder] = useState({
+    customerUid: "",
+    name: "",
+    phone: "",
+    message: "Hi! This is a reminder from Mekala.Store. Please confirm your order or let us know if you need any help.",
+  });
 
   useEffect(() => {
     function handlePopState() {
@@ -684,11 +739,20 @@ export default function AdminDashboard() {
       const custOrders = ordersByUid.get(customer.uid) || [];
       const activeCustOrders = custOrders.filter((o) => o.status !== "cancelled");
       const totalSpending = customer.totalSpending ?? activeCustOrders.reduce((s, o) => s + Number(o.total || 0), 0);
+      const paymentTotals = activeCustOrders.reduce((totals, order) => {
+        const amount = Number(order.total || 0);
+        const paymentStatus = order.paymentStatus || "due";
+        if (paymentStatus === "collected") totals.paidTotal += amount;
+        else if (paymentStatus === "refunded") totals.refundedTotal += amount;
+        else totals.dueTotal += amount;
+        return totals;
+      }, { paidTotal: 0, dueTotal: 0, refundedTotal: 0 });
       const totalOrders = customer.totalOrders ?? custOrders.length;
       return {
         ...customer,
         totalOrders,
         totalSpending,
+        ...paymentTotals,
         orders: custOrders,
         personalDiscounts: personalDiscounts.filter((d) => d.customerUid === customer.uid),
       };
@@ -976,6 +1040,64 @@ export default function AdminDashboard() {
     } finally {
       setTogglingCustomerUid("");
     }
+  }
+
+  function selectCustomerReminder(customerUid) {
+    const customer = enrichedCustomers.find((item) => item.uid === customerUid);
+    setCustomerReminder((current) => ({
+      ...current,
+      customerUid,
+      name: customer?.displayName || customer?.email || "",
+      phone: customer?.phoneNumber || "",
+    }));
+  }
+
+  function selectCustomerReminderFromRow(customer) {
+    setCustomerReminder((current) => ({
+      ...current,
+      customerUid: customer.uid,
+      name: customer.displayName || customer.email || "",
+      phone: customer.phoneNumber || "",
+    }));
+    document.getElementById("customer-reminder")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function buildCustomerReminderMessage() {
+    const name = customerReminder.name.trim();
+    return name
+      ? `Hi ${name}! ${customerReminder.message.trim()}`
+      : customerReminder.message.trim();
+  }
+
+  function sendCustomerWhatsAppReminder(event) {
+    event.preventDefault();
+    const phone = normalizeWhatsAppPhone(customerReminder.phone);
+    if (phone.length < 10) {
+      setError("Select a customer with a valid phone number.");
+      return;
+    }
+    window.open(`https://wa.me/${phone}?text=${encodeURIComponent(buildCustomerReminderMessage())}`, "_blank", "noopener,noreferrer");
+    setError("");
+    setNotice("WhatsApp opened with the customer reminder ready to send.");
+  }
+
+  async function sendCustomerChromeReminder() {
+    if (typeof window === "undefined" || !("Notification" in window)) {
+      setNotice(`Chrome notification preview: ${buildCustomerReminderMessage()}`);
+      return;
+    }
+    let permission = Notification.permission;
+    if (permission === "default") permission = await Notification.requestPermission();
+    if (permission !== "granted") {
+      setNotice("Chrome notifications are blocked. Enable notifications for this site and try again.");
+      return;
+    }
+    new Notification(`Reminder for ${customerReminder.name || "Customer"}`, {
+      body: buildCustomerReminderMessage(),
+      icon: "/mekala-logo.png",
+    });
+    setError("");
+    setNotice("Chrome reminder notification shown in this browser.");
   }
 
   function exportFilteredOrdersCsv() {
@@ -1551,6 +1673,67 @@ export default function AdminDashboard() {
                 </div>
               )}
 
+              <section className="admin-panel" id="customer-reminder">
+                <div className="admin-panel-heading">
+                  <div>
+                    <h2>Send Customer Reminder</h2>
+                    <p>Select a customer, edit the message, then open WhatsApp or show a Chrome notification.</p>
+                  </div>
+                </div>
+                <form className="admin-broadcast-form" onSubmit={sendCustomerWhatsAppReminder}>
+                  <div className="admin-form-grid admin-broadcast-grid">
+                    <label>
+                      Select Customer
+                      <select
+                        value={customerReminder.customerUid}
+                        onChange={(event) => selectCustomerReminder(event.target.value)}
+                      >
+                        <option value="">Choose a customer</option>
+                        {filteredCustomers.map((customer) => (
+                          <option key={customer.uid} value={customer.uid}>
+                            {customer.displayName || customer.email || "Customer"}{customer.phoneNumber ? ` - ${customer.phoneNumber}` : ""}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      Phone
+                      <input
+                        value={customerReminder.phone}
+                        inputMode="tel"
+                        maxLength="16"
+                        onChange={(event) => setCustomerReminder({ ...customerReminder, phone: event.target.value })}
+                        required
+                      />
+                    </label>
+                    <label>
+                      Name
+                      <input
+                        value={customerReminder.name}
+                        maxLength="100"
+                        onChange={(event) => setCustomerReminder({ ...customerReminder, name: event.target.value })}
+                      />
+                    </label>
+                    <label className="admin-form-wide">
+                      Reminder Message
+                      <textarea
+                        value={customerReminder.message}
+                        maxLength="1000"
+                        rows="4"
+                        onChange={(event) => setCustomerReminder({ ...customerReminder, message: event.target.value })}
+                        required
+                      />
+                    </label>
+                  </div>
+                  <div className="admin-row-buttons" style={{ marginTop: 14 }}>
+                    <button className="admin-primary-button" type="submit">Open WhatsApp Reminder</button>
+                    <button className="admin-secondary-button" type="button" onClick={() => void sendCustomerChromeReminder()}>
+                      Show Chrome Notification
+                    </button>
+                  </div>
+                </form>
+              </section>
+
               <section className="admin-panel">
                 <div className="admin-panel-heading">
                   <div>
@@ -1583,10 +1766,35 @@ export default function AdminDashboard() {
                   </select>
                 </div>
 
+                {selectedCustomerUids.length > 0 && (
+                  <div className="admin-bulk-bar">
+                    <strong>{selectedCustomerUids.length} customer(s) selected</strong>
+                    <button
+                      className="admin-small-button"
+                      type="button"
+                      onClick={() => setSelectedCustomerUids([])}
+                    >
+                      Clear selection
+                    </button>
+                  </div>
+                )}
+
                 <CustomersTable
                   customers={filteredCustomers}
+                  selectedIds={selectedCustomerUids}
+                  onToggleSelect={(uid) => setSelectedCustomerUids((current) => (
+                    current.includes(uid) ? current.filter((id) => id !== uid) : [...current, uid]
+                  ))}
+                  onToggleSelectAll={(visibleCustomers) => setSelectedCustomerUids((current) => {
+                    const visibleUids = visibleCustomers.map((customer) => customer.uid);
+                    const allVisibleSelected = visibleUids.every((uid) => current.includes(uid));
+                    return allVisibleSelected
+                      ? current.filter((uid) => !visibleUids.includes(uid))
+                      : [...new Set([...current, ...visibleUids])];
+                  })}
                   onInspectCustomer={setInspectingCustomer}
                   onAddDiscount={(customer) => setDiscountDialog({ mode: "add", customerUid: customer.uid })}
+                  onSendReminder={selectCustomerReminderFromRow}
                   onToggleStatus={handleToggleCustomerStatus}
                   togglingUid={togglingCustomerUid}
                 />

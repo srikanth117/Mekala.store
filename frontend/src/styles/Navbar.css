@@ -55,7 +55,11 @@
 .utility-social svg { width: 14px; height: 14px; }
 .navbar {
   display: grid;
+  width: 100%;
+  max-width: 1440px;
   min-height: 92px;
+  margin: 0 auto;
+  padding: 0 44px;
   grid-template-columns: max-content max-content minmax(170px, 1fr) max-content max-content;
   align-items: center;
   gap: 13px;
@@ -267,7 +271,7 @@
 .account-signout { display: flex; width: 100%; min-height: 44px; align-items: center; justify-content: center; gap: 9px; border: 1px solid #eadad4; border-radius: 10px; color: var(--brand); background: #fff9f7; font-size: 12px; font-weight: 700; cursor: pointer; transition: background .16s ease, border-color .16s ease; }
 .account-signout:hover { border-color: #d9bbb1; background: #fdf0ec; }
 .account-signout svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; }
-@media (max-width: 1120px) {
+@media (max-width: 1300px) {
   .primary-nav { display: none; }
 }
 @media (max-width: 760px) {
@@ -278,6 +282,11 @@
 }
 @media (max-width: 1050px) {
   .navbar { grid-template-columns: max-content max-content minmax(120px, 1fr) max-content; gap: 8px; }
+  .brand { gap: 6px; font-size: 18px; }
+  .brand-mark { width: 52px; height: 52px; flex-basis: 52px; transform: scale(1.1); }
+  .fulfillment-option { min-width: 60px; padding: 0 8px; }
+  .nav-actions { gap: 4px; }
+  .bag-button { width: 90px; height: 48px; gap: 6px; padding: 6px 8px; }
   .account-label { display: none; }
   .account-link { width: 36px; padding: 0; }
 }
@@ -288,11 +297,23 @@
       "brand fulfillment actions"
       "location location location";
     gap: 8px 12px;
-    padding: 8px 0 11px;
+    padding: 8px 20px 11px;
   }
   .brand { grid-area: brand; }
   .fulfillment-switch { grid-area: fulfillment; }
   .location-wrap { grid-area: location; }
+  .nav-actions { grid-area: actions; justify-self: end; }
+}
+@media (max-width: 600px) {
+  .navbar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      "brand actions"
+      "fulfillment location";
+    gap: 9px 8px;
+  }
+  .brand { min-width: 0; }
+  .location-wrap { min-width: 0; }
   .nav-actions { grid-area: actions; justify-self: end; }
 }
 @media (max-width: 480px) {
@@ -307,32 +328,74 @@
     grid-template-areas:
       "brand actions"
       "fulfillment location";
-    gap: 9px 10px;
-    padding: 9px 0 11px;
+    gap: 9px 8px;
+    padding: 9px 14px 11px;
   }
-  .brand { font-size: 15px; letter-spacing: -.04em; }
-  .brand-mark { width: 52px; height: 52px; flex-basis: 52px; transform: scale(1.12); }
+  .brand { min-width: 0; gap: 4px; font-size: 14px; letter-spacing: -.04em; }
+  .brand-mark { width: 40px; height: 40px; flex-basis: 40px; transform: scale(1.12); }
   .fulfillment-option { min-width: 59px; height: 30px; padding: 0 9px; font-size: 10px; }
   .location-wrap { width: 100%; }
   .location-select { height: 36px; gap: 6px; padding: 0 10px; font-size: 10px; }
   .location-select .location-full { display: none; }
   .location-select .location-short { display: block; min-width: 0; overflow: hidden; flex: 1; text-overflow: ellipsis; white-space: nowrap; }
   .location-select .location-chevron { flex: 0 0 auto; }
-  .nav-actions { gap: 3px; }
-  .toolbar-icon, .account-link, .menu-button { width: 36px; height: 36px; padding: 0; border-radius: 50%; }
+  .nav-actions { min-width: 0; gap: 2px; }
+  .toolbar-icon, .account-link, .menu-button { width: 32px; height: 32px; padding: 0; border-radius: 50%; }
   .bag-button {
-    width: 82px;
-    height: 44px;
-    gap: 5px;
-    padding: 5px 7px;
+    width: 72px;
+    height: 42px;
+    gap: 4px;
+    padding: 5px 6px;
     border-radius: 7px;
   }
-  .bag-button > svg { width: 18px; height: 18px; flex-basis: 18px; }
-  .bag-summary > span { font-size: 9px; }
-  .bag-summary strong { font-size: 11px; }
+  .bag-button > svg { width: 16px; height: 16px; flex-basis: 16px; }
+  .bag-summary > span { font-size: 8px; }
+  .bag-summary strong { font-size: 10px; }
   .toolbar-icon:hover, .account-link:hover, .menu-button:hover { color: var(--brand); background: #f7f1eb; }
   .account-link { border-color: transparent; background: transparent; }
-  .account-avatar { width: 29px; height: 29px; font-size: 11px; }
+  .account-avatar { width: 26px; height: 26px; font-size: 10px; }
   .menu-popover { width: min(230px, calc(100vw - 28px)); }
   .location-popover { right: 0; left: auto; }
+}
+@media (max-width: 360px) {
+  .brand { gap: 3px; font-size: 13px; }
+  .brand-mark { width: 34px; height: 34px; flex-basis: 34px; transform: scale(1.08); }
+  .nav-actions { gap: 1px; }
+  .toolbar-icon, .account-link, .menu-button { width: 30px; height: 30px; }
+  .bag-button { width: 68px; height: 40px; padding: 4px 5px; }
+  .bag-button > svg { width: 15px; height: 15px; flex-basis: 15px; }
+}
+@media (max-width: 320px) {
+  .navbar {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "brand"
+      "actions"
+      "fulfillment"
+      "location";
+    gap: 8px;
+  }
+  .brand { font-size: 14px; }
+  .brand-mark { width: 38px; height: 38px; flex-basis: 38px; }
+  .nav-actions { width: 100%; justify-content: flex-end; }
+}
+@media (max-width: 240px) {
+  .utility-bar-inner { padding-right: 8px; padding-left: 8px; }
+  .utility-contact { gap: 4px; }
+  .utility-contact a:first-child { gap: 3px; }
+  .utility-contact a:first-child span { font-size: 8px; }
+  .utility-contact a:first-child svg { width: 12px; height: 12px; }
+  .utility-actions { gap: 2px; }
+  .utility-social { width: 20px; height: 24px; }
+  .utility-social svg { width: 12px; height: 12px; }
+  .navbar { gap: 7px; }
+  .brand { font-size: 12px; }
+  .brand-mark { width: 28px; height: 28px; flex-basis: 28px; }
+  .nav-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+  .toolbar-icon, .account-link, .menu-button { width: 100%; height: 30px; }
+  .bag-button { width: 100%; height: 30px; justify-content: center; padding: 0; }
+  .bag-button > svg { width: 16px; height: 16px; flex-basis: 16px; }
+  .bag-summary { display: none; }
+  .fulfillment-switch { width: 100%; }
+  .fulfillment-option { min-width: 0; flex: 1; padding: 0 4px; }
 }

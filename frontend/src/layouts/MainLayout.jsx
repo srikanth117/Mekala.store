@@ -55,21 +55,23 @@ export default function MainLayout({ children }) {
   }, [cartNotice, clearCartNotice]);
 
   return (
-    <div className="site-frame">
+    <>
       <Navbar onOpenCart={() => setCartOpen(true)} cartCount={cartCount} cartTotal={cartTotal} />
-      <main>
-        {cartLoading && <p className="cart-sync-status" role="status">Syncing your basket with your account…</p>}
-        {cartError && <p className="cart-sync-error" role="alert">{cartError}</p>}
-        {notificationError && <p className="cart-sync-error" role="alert">{notificationError}</p>}
-        {children}
-      </main>
-      {cartNotice && (
-        <div className="cart-add-notice" key={cartNotice.id} role="status" aria-live="polite">
-          <span aria-hidden="true">✓</span>
-          <span>{cartNotice.message}</span>
-        </div>
-      )}
-      <Footer />
+      <div className="site-frame">
+        <main id="main-content" tabIndex="-1">
+          {cartLoading && <p className="cart-sync-status" role="status">Syncing your basket with your account…</p>}
+          {cartError && <p className="cart-sync-error" role="alert">{cartError}</p>}
+          {notificationError && <p className="cart-sync-error" role="alert">{notificationError}</p>}
+          {children}
+        </main>
+        {cartNotice && (
+          <div className="cart-add-notice" key={cartNotice.id} role="status" aria-live="polite">
+            <span aria-hidden="true">✓</span>
+            <span>{cartNotice.message}</span>
+          </div>
+        )}
+        <Footer />
+      </div>
       <CartDrawer
         isOpen={cartOpen}
         isLoading={cartLoading}
@@ -78,6 +80,6 @@ export default function MainLayout({ children }) {
         items={items}
         onRemove={removeFromCart}
       />
-    </div>
+    </>
   );
 }

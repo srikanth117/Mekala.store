@@ -46,8 +46,8 @@ export default function Home() {
       <section className="hero-banner">
         <div className="hero-banner-copy">
           <p className="hero-premium-label"><span aria-hidden="true" /> PREMIUM HALAL SELECTION · SIDDIPET</p>
-          <h1>Fresh cuts,<br /><em>prepared for you.</em></h1>
-          <p className="hero-description">Freshly cut goat, sheep, and mutton portions prepared to order with transparent weights for pickup or chilled local delivery.</p>
+          <h1>Fresh goat &amp; sheep cuts in Siddipet</h1>
+          <p className="hero-description">Choose goat, sheep, and mutton cuts prepared to order with clear counter weights. Book pickup from our Siddipet counter or choose local delivery at checkout.</p>
           <div className="hero-actions">
             <a className="button button-primary" href="/products">Shop all cuts <span aria-hidden="true">→</span></a>
             <a className="hero-secondary-link" href="/about">Meet our butcher shop →</a>
@@ -149,6 +149,21 @@ export default function Home() {
           <div><span>1st order</span><strong>30%</strong></div>
           <div><span>2nd order</span><strong>20%</strong></div>
           <div><span>3rd order</span><strong>10%</strong></div>
+        </div>
+      </section>
+
+      <section className="home-local-section" aria-labelledby="home-local-title">
+        <div>
+          <p className="eyebrow">YOUR LOCAL MEAT COUNTER</p>
+          <h2 id="home-local-title">Order fresh cuts from Mekala.Store in Siddipet</h2>
+          <p>Shop goat curry cuts, boneless goat, sheep chops, and mutton favourites online. Select pickup at our counter opposite Yellamma Temple in Indiramma Colony, or check delivery options for your area during checkout.</p>
+        </div>
+        <div className="home-local-actions">
+          <a className="button button-primary" href="/products">Browse all cuts <span aria-hidden="true">→</span></a>
+          <a className="home-local-address" href="https://maps.google.com/?q=Opposite+Yellamma+Temple,+Indiramma+Colony,+Siddipet,+Telangana" target="_blank" rel="noreferrer">
+            <span aria-hidden="true">⌖</span>
+            <span><strong>Visit our counter</strong><small>Opposite Yellamma Temple, Indiramma Colony, Siddipet</small></span>
+          </a>
         </div>
       </section>
     </div>

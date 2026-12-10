@@ -40,6 +40,21 @@ function slug(value) {
   return String(value || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 30) || "record";
 }
 
+function normalizeWhatsAppPhone(value) {
+  let digits = String(value || "").replace(/\D/g, "");
+  if (digits.startsWith("91") && digits.length === 12) digits = digits.slice(2);
+  if (digits.length === 10) digits = `91${digits}`;
+  return digits;
+}
+
+function openWhatsAppReminder(phone, message) {
+  const normalizedPhone = normalizeWhatsAppPhone(phone);
+  if (!normalizedPhone) return false;
+  const url = `https://wa.me/${normalizedPhone}?text=${encodeURIComponent(message)}`;
+  window.open(url, "_blank", "noopener,noreferrer");
+  return true;
+}
+
 function KpiIcon({ kind }) {
   const icons = {
     box: <><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z" /><path d="m4.5 7.8 7.5 4.3 7.5-4.3M12 12v9" /></>,
@@ -618,6 +633,20 @@ export default function AdminModules({
     }
   }
 
+  function sendOrderWhatsAppReminder(order) {
+    const phone = order.phone || order.phoneNumber;
+    const customerName = order.customerName || order.name || "Customer";
+    const orderId = String(order.orderId || order.id || "").slice(-8);
+    if (!normalizeWhatsAppPhone(phone)) {
+      setError("This order does not have a valid phone number.");
+      return;
+    }
+    const message = `Hi ${customerName}! This is a reminder regarding your Mekala.Store order${orderId ? ` #${orderId}` : ""}. Please let us know if you need any update or have a question.`;
+    openWhatsAppReminder(phone, message);
+    setError("");
+    setNotice("WhatsApp opened with the order reminder ready to send.");
+  }
+
   async function saveBroadcast(event) {
     event.preventDefault();
     setSaving(true);
@@ -1127,9 +1156,14 @@ export default function AdminModules({
                             <td>{formatDate(trk?.estimatedDelivery || order.deliveryDate)}</td>
                             <td><span className={`admin-pill is-${status}`}>{formatStatusLabel(status)}</span></td>
                             <td>
-                              <button className="admin-small-button" type="button" onClick={() => setTrackingOrder(order)}>
-                                Update Tracking
-                              </button>
+                              <div className="admin-row-buttons">
+                                <button className="admin-small-button" type="button" onClick={() => setTrackingOrder(order)}>
+                                  Update Tracking
+                                </button>
+                                <button className="admin-small-button" type="button" onClick={() => sendOrderWhatsAppReminder(order)}>
+                                  WhatsApp Reminder
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         );

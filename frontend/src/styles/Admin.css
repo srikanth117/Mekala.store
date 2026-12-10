@@ -1084,6 +1084,27 @@
   cursor: pointer;
 }
 
+.admin-customer-payment {
+  display: grid;
+  min-width: 130px;
+  gap: 4px;
+}
+
+.admin-customer-payment span {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--admin-muted);
+  font-size: 11px;
+}
+
+.admin-customer-payment strong {
+  color: var(--admin-ink);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
 .admin-cell-subtitle {
   display: block;
   margin-top: 3px;

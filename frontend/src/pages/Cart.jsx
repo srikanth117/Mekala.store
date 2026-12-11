@@ -1,4 +1,5 @@
 import { formatPrice } from "../utils/formatPrice.js";
+import { describeCustomization } from "../utils/productCustomization.js";
 import { useCart } from "../hooks/useCart.js";
 
 export default function Cart() {
@@ -11,7 +12,7 @@ export default function Cart() {
         <>
           <div className="cart-list">{items.map((item) => (
             <article className="cart-row" key={item.id}>
-              <img src={item.image} alt="" /><div className="cart-row-info"><strong>{item.name}</strong><span>{formatPrice(item.price)} each</span></div>
+              <img src={item.image} alt="" /><div className="cart-row-info"><strong>{item.name}</strong><span>{item.weight} · {formatPrice(item.price)} each</span>{item.customization && <small>{describeCustomization(item.customization)}</small>}</div>
               <label className="quantity-label">Qty <input disabled={cartLoading} type="number" min="1" value={item.quantity} onChange={(event) => setQuantity(item.id, Number(event.target.value))} /></label>
               <strong>{formatPrice(item.price * item.quantity)}</strong>
               <button className="plain-button" disabled={cartLoading} onClick={() => removeFromCart(item.id)}>Remove</button>

@@ -1,4 +1,5 @@
 import { formatPrice } from "../utils/formatPrice.js";
+import { describeCustomization } from "../utils/productCustomization.js";
 
 export default function CartDrawer({ isOpen, onClose, items, onRemove, isLoading, isReady }) {
   if (!isOpen) return null;
@@ -18,10 +19,14 @@ export default function CartDrawer({ isOpen, onClose, items, onRemove, isLoading
         ) : items.length === 0 ? <p className="empty-note">Your basket is waiting for something delicious.</p> : (
           <>
             <div className="drawer-items">
-              {items.map(({ id, name, image, price, quantity }) => (
+              {items.map(({ id, name, image, price, quantity, weight, customization }) => (
                 <div className="drawer-item" key={id}>
                   <img src={image} alt="" />
-                  <div className="drawer-item-copy"><strong>{name}</strong><span>Qty {quantity} · {formatPrice(price * quantity)}</span></div>
+                  <div className="drawer-item-copy">
+                    <strong>{name}</strong>
+                    <span>{weight} · Qty {quantity} · {formatPrice(price * quantity)}</span>
+                    {customization && <small>{describeCustomization(customization)}</small>}
+                  </div>
                   <button className="plain-button" disabled={isLoading} onClick={() => onRemove(id)} aria-label={`Remove ${name}`}>Remove</button>
                 </div>
               ))}

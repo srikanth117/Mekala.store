@@ -1,4 +1,5 @@
 import { formatPrice } from "../../utils/formatPrice.js";
+import { describeCustomization } from "../../utils/productCustomization.js";
 
 export const ORDER_STATUSES = [
   ["pending_confirmation", "Pending Confirmation"],
@@ -182,9 +183,10 @@ export function printOrderInvoice(order, storeSettings = {}) {
       const qty = Number(item.quantity || 1);
       const unitPrice = Number(item.price || 0);
       const lineTotal = Number(item.lineTotal ?? unitPrice * qty);
+      const customization = describeCustomization(item.customization);
       return `
         <tr>
-          <td><strong>${escapeHtml(item.name || "Cut")}</strong><div class="sub">${escapeHtml(item.weight || "Standard pack")}</div></td>
+          <td><strong>${escapeHtml(item.name || "Cut")}</strong><div class="sub">${escapeHtml(item.weight || "Standard pack")}</div>${customization ? `<div class="sub">${escapeHtml(customization)}</div>` : ""}</td>
           <td>${qty}</td>
           <td>${escapeHtml(formatPrice(unitPrice))}</td>
           <td class="right">${escapeHtml(formatPrice(lineTotal))}</td>

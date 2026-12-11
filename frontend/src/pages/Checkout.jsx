@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../hooks/useAuth.js";
 import { useCart } from "../hooks/useCart.js";
 import { getSavedAddresses } from "../services/accountService.js";
@@ -7,16 +7,34 @@ import {
   getPersonalDiscounts,
   getRewardProgress,
 } from "../services/orderService.js";
-import { getStoreCheckoutConfig, validateStoreCoupon } from "../services/storeCheckoutService.js";
+import { getStoreCheckoutConfig } from "../services/storeCheckoutService.js";
 import { formatPrice } from "../utils/formatPrice.js";
+import { describeCustomization } from "../utils/productCustomization.js";
 import "../styles/Checkout.css";
 
 const STORE_WHATSAPP_NUMBER = "917799272575";
 const STORE_PICKUP_ADDRESS = "Opposite Yellamma Temple, Indiramma Colony, Siddipet, Telangana";
+const DEFAULT_DELIVERY_ADDRESS = "8-3-194/3, Parupalli Veedhi Rd, Azampura, Naseer Nagar, Siddipet, Telangana 502103, India";
 
-function getLocalDateString(offsetDays = 0) {
+function getInitialFulfillment() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem("mekala-location-selection-v1") || "{}");
+    const fulfillment = saved.fulfillment === "Pickup" ? "Pickup" : "Delivery";
+    return {
+      fulfillment,
+      address: fulfillment === "Pickup"
+        ? STORE_PICKUP_ADDRESS
+        : saved.locations?.Delivery?.trim() || DEFAULT_DELIVERY_ADDRESS,
+    };
+  } catch {
+    return { fulfillment: "Delivery", address: DEFAULT_DELIVERY_ADDRESS };
+  }
+}
+
+function getNextSundayDateString() {
   const date = new Date();
-  date.setDate(date.getDate() + offsetDays);
+  const daysUntilSunday = (7 - date.getDay()) % 7 || 7;
+  date.setDate(date.getDate() + daysUntilSunday);
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Kolkata",
     year: "numeric",
@@ -25,6 +43,19 @@ function getLocalDateString(offsetDays = 0) {
   }).formatToParts(date);
   const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
   return `${values.year}-${values.month}-${values.day}`;
+}
+
+function isSundayDateString(dateString) {
+  if (!dateString) return false;
+  const [year, month, day] = dateString.split("-").map(Number);
+  const date = new Date(year, month - 1, day);
+  return date.getDay() === 0;
+}
+
+function formatCheckoutDate(dateString) {
+  if (!dateString) return "";
+  const [year, month, day] = dateString.split("-");
+  return `${day}/${month}/${String(year).slice(-2)}`;
 }
 
 function getDiscountAmount(discount, subtotal) {
@@ -53,15 +84,16 @@ function formatAddress(addr) {
 export default function Checkout() {
   const { user } = useAuth();
   const { items, cartReady, cartLoading, clearCart } = useCart();
-  const todayDate = useMemo(() => getLocalDateString(0), []);
-  const tomorrowDate = useMemo(() => getLocalDateString(1), []);
+  const nextSundayDate = useMemo(() => getNextSundayDateString(), []);
+  const [initialLocation] = useState(getInitialFulfillment);
 
   const [customerName, setCustomerName] = useState(user?.displayName || "");
   const [email, setEmail] = useState(user?.email || "");
   const [phone, setPhone] = useState(user?.phoneNumber || "");
-  const [address, setAddress] = useState(STORE_PICKUP_ADDRESS);
-  const [deliveryDate, setDeliveryDate] = useState(() => getLocalDateString(0));
-  const [fulfillment, setFulfillment] = useState("Pickup");
+  const [address, setAddress] = useState(initialLocation.address);
+  const [deliveryDate, setDeliveryDate] = useState(() => getNextSundayDateString());
+  const datePickerRef = useRef(null);
+  const [fulfillment, setFulfillment] = useState(initialLocation.fulfillment);
   const [paymentMethod, setPaymentMethod] = useState("cash_on_delivery");
   const [upiTransactionId, setUpiTransactionId] = useState("");
   const [savedAddresses, setSavedAddresses] = useState([]);
@@ -69,10 +101,6 @@ export default function Checkout() {
   const [personalDiscounts, setPersonalDiscounts] = useState([]);
   const [personalDiscountId, setPersonalDiscountId] = useState("");
   const [rewardApplied, setRewardApplied] = useState(false);
-  const [couponInput, setCouponInput] = useState("");
-  const [appliedCoupon, setAppliedCoupon] = useState(null);
-  const [couponMessage, setCouponMessage] = useState("");
-  const [couponLoading, setCouponLoading] = useState(false);
   const [checkoutSettings, setCheckoutSettings] = useState({
     taxEnabled: false,
     taxLabel: "GST",
@@ -102,10 +130,7 @@ export default function Checkout() {
   const rewardDiscount = rewardApplied
     ? Math.round(subtotal * rewardPercent) / 100
     : 0;
-  const currentCoupon = appliedCoupon?.subtotal === subtotal ? appliedCoupon : null;
-  const activeDiscountAmount = currentCoupon
-    ? currentCoupon.discountAmount
-    : personalDiscountId ? personalDiscountAmount : rewardDiscount;
+  const activeDiscountAmount = personalDiscountId ? personalDiscountAmount : rewardDiscount;
   const discountedSubtotal = Math.max(0, Math.round((subtotal - activeDiscountAmount) * 100) / 100);
   const selectedShippingMethod = shippingMethods.find((method) => method.recordKey === shippingMethodRecordKey) || null;
   const shippingThreshold = selectedShippingMethod
@@ -185,37 +210,19 @@ export default function Checkout() {
 
   function handleFulfillmentChange(nextFulfillment) {
     setFulfillment(nextFulfillment);
-    if (nextFulfillment === "Pickup" && !address.trim()) {
+    if (nextFulfillment === "Pickup") {
       setAddress(STORE_PICKUP_ADDRESS);
-    } else if (nextFulfillment === "Delivery" && address.trim() === STORE_PICKUP_ADDRESS) {
+    } else if (address.trim() === STORE_PICKUP_ADDRESS || !address.trim()) {
       const firstSaved = savedAddresses[0];
-      setAddress(firstSaved ? formatAddress(firstSaved) : "");
+      setAddress(firstSaved ? formatAddress(firstSaved) : DEFAULT_DELIVERY_ADDRESS);
     }
   }
 
-  async function handleApplyCoupon() {
-    setCouponMessage("");
-    if (!user) {
-      setCouponMessage("Sign in to apply a coupon.");
-      return;
-    }
-    if (!couponInput.trim()) {
-      setCouponMessage("Enter a coupon code.");
-      return;
-    }
-    setCouponLoading(true);
-    try {
-      const coupon = await validateStoreCoupon(couponInput, subtotal);
-      setAppliedCoupon({ ...coupon, subtotal });
-      setPersonalDiscountId("");
-      setRewardApplied(false);
-      setCouponMessage(`${coupon.code} applied — ${formatPrice(coupon.discountAmount)} off.`);
-    } catch (error) {
-      setAppliedCoupon(null);
-      setCouponMessage(error?.message || "This coupon could not be applied.");
-    } finally {
-      setCouponLoading(false);
-    }
+  function openDatePicker() {
+    const picker = datePickerRef.current;
+    if (!picker) return;
+    if (typeof picker.showPicker === "function") picker.showPicker();
+    else picker.click();
   }
 
   function buildWhatsAppOrderUrl({ orderId = "", customItems = items, customTotal = total, customSubtotal = subtotal, customDiscount = activeDiscountAmount } = {}) {
@@ -226,12 +233,12 @@ export default function Checkout() {
       phone.trim() ? `Phone: ${phone.trim()}` : "",
       email.trim() ? `Email: ${email.trim()}` : "",
       `Fulfillment: ${fulfillment}`,
-      `Date: ${deliveryDate || todayDate}`,
+      `Date: ${formatCheckoutDate(deliveryDate || nextSundayDate)}`,
       `Address: ${address.trim() || (fulfillment === "Pickup" ? STORE_PICKUP_ADDRESS : "Not provided")}`,
       `Payment: ${paymentMethod === "upi" ? `UPI (${upiTransactionId.trim() || "Pending ref"})` : "Cash on delivery"}`,
       "",
       "*Items:*",
-      ...customItems.map((item) => `• ${item.name} (${item.weight || "pack"}) × ${item.quantity} = ${formatPrice(item.price * item.quantity)}`),
+      ...customItems.map((item) => `• ${item.name} (${item.weight || "pack"}) × ${item.quantity}${item.customization ? ` · ${describeCustomization(item.customization)}` : ""} = ${formatPrice(item.price * item.quantity)}`),
       "",
       `Subtotal: ${formatPrice(customSubtotal)}`,
       customDiscount > 0 ? `Discount: −${formatPrice(customDiscount)}` : "",
@@ -246,6 +253,10 @@ export default function Checkout() {
   function handleOrderOnWhatsApp() {
     setMessage("");
     setWhatsappNotice("");
+    if (!isSundayDateString(deliveryDate)) {
+      setMessage("Please choose a Sunday for delivery or pickup.");
+      return;
+    }
     if (!items.length) {
       setMessage("Add cuts to your basket before ordering on WhatsApp.");
       return;
@@ -272,6 +283,10 @@ export default function Checkout() {
     event.preventDefault();
     setMessage("");
     setWhatsappNotice("");
+    if (!isSundayDateString(deliveryDate)) {
+      setMessage("Please choose a Sunday for delivery or pickup.");
+      return;
+    }
     if (!user) {
       setMessage("Sign in to place an online order, or use Order on WhatsApp below.");
       return;
@@ -301,7 +316,6 @@ export default function Checkout() {
         fulfillment,
         paymentMethod,
         upiTransactionId,
-        couponCode: currentCoupon?.code || "",
         shippingMethodRecordKey: fulfillment === "Delivery" ? shippingMethodRecordKey : "",
       });
       await clearCart();
@@ -326,7 +340,7 @@ export default function Checkout() {
         <div className="checkout-confirmation" role="status">
           <p className="eyebrow">ORDER RECEIVED</p>
           <h1>Thank you, {order.customerName || customerName}.</h1>
-          <p>Order <strong>#{String(order.id).slice(-8)}</strong> has been received for <strong>{order.deliveryDate || deliveryDate}</strong> ({order.fulfillment || fulfillment}).</p>
+          <p>Order <strong>#{String(order.id).slice(-8)}</strong> has been received for <strong>{formatCheckoutDate(order.deliveryDate || deliveryDate)}</strong> ({order.fulfillment || fulfillment}).</p>
           <p>Status: <strong>{(order.status || "Pending confirmation").replace(/_/g, " ")}</strong></p>
           <div className="checkout-confirmation-actions">
             <a className="button button-primary" href={`/order-tracking?id=${encodeURIComponent(order.id)}`}>Track order</a>
@@ -400,7 +414,7 @@ export default function Checkout() {
         <div className="checkout-layout">
           <form className="checkout-form" id="checkout-form" onSubmit={submitOrder}>
             <section className="checkout-card">
-              <div className="checkout-step-heading"><span>01</span><div><h2>Contact &amp; schedule</h2><p>Pick today or any upcoming date.</p></div></div>
+              <div className="checkout-step-heading"><span>01</span><div><h2>Contact &amp; schedule</h2><p>Choose your next available Sunday.</p></div></div>
               <div className="checkout-form-grid">
                 <label>Full name<input autoComplete="name" maxLength="80" required value={customerName} onChange={(event) => setCustomerName(event.target.value)} /></label>
                 <label>Email address<input autoComplete="email" type="email" maxLength="254" required value={email} onChange={(event) => setEmail(event.target.value)} /></label>
@@ -408,30 +422,39 @@ export default function Checkout() {
                 <div className="checkout-date-field">
                   <label>
                     Delivery / Pickup date
-                    <input
-                      type="date"
-                      min={todayDate}
-                      required
-                      value={deliveryDate}
-                      onChange={(event) => setDeliveryDate(event.target.value)}
-                    />
+                    <span className="checkout-date-picker">
+                      <input
+                        aria-label="Delivery or pickup date"
+                        className="checkout-date-display"
+                        readOnly
+                        required
+                        value={formatCheckoutDate(deliveryDate)}
+                        onClick={openDatePicker}
+                      />
+                      <button
+                        aria-label="Open date picker"
+                        className="checkout-date-icon"
+                        onClick={openDatePicker}
+                        type="button"
+                      >
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3" /><path d="M7 3v4m10-4v4M3 10h18" /></svg>
+                      </button>
+                      <input
+                        aria-hidden="true"
+                        className="checkout-native-date"
+                        min={nextSundayDate}
+                        ref={datePickerRef}
+                        tabIndex="-1"
+                        type="date"
+                        value={deliveryDate}
+                        onChange={(event) => {
+                          const value = event.target.value;
+                          if (isSundayDateString(value)) setDeliveryDate(value);
+                          else setMessage("Please choose a Sunday for delivery or pickup.");
+                        }}
+                      />
+                    </span>
                   </label>
-                  <div className="checkout-date-chips">
-                    <button
-                      className={deliveryDate === todayDate ? "checkout-chip is-active" : "checkout-chip"}
-                      onClick={() => setDeliveryDate(todayDate)}
-                      type="button"
-                    >
-                      Today
-                    </button>
-                    <button
-                      className={deliveryDate === tomorrowDate ? "checkout-chip is-active" : "checkout-chip"}
-                      onClick={() => setDeliveryDate(tomorrowDate)}
-                      type="button"
-                    >
-                      Tomorrow
-                    </button>
-                  </div>
                 </div>
               </div>
 
@@ -527,15 +550,34 @@ export default function Checkout() {
               {items.map((item) => (
                 <article className="checkout-item" key={item.id}>
                   <img src={item.image} alt={item.name} />
-                  <div><strong>{item.name}</strong><span>{item.weight} · Qty {item.quantity}</span></div>
+                  <div>
+                    <strong>{item.name}</strong>
+                    <span>{item.weight} · Qty {item.quantity}</span>
+                    {item.customization && <small>{describeCustomization(item.customization)}</small>}
+                  </div>
                   <strong>{formatPrice(item.price * item.quantity)}</strong>
                 </article>
               ))}
             </div>
 
-            {personalDiscounts.some((discount) => discount.status === "available") && (
+            {(personalDiscounts.some((discount) => discount.status === "available") || rewardPercent > 0) && (
               <section className="checkout-offers">
-                <h3>Personal offers</h3>
+                <div className="checkout-offers-heading">
+                  <div>
+                    <span>YOUR SAVINGS</span>
+                    <h3>Rewards &amp; offers</h3>
+                  </div>
+                </div>
+                {!personalDiscountId && rewardPercent > 0 && (
+                  <label className={rewardApplied ? "checkout-offer checkout-reward-offer is-selected" : "checkout-offer checkout-reward-offer"}>
+                    <input type="checkbox" checked={rewardApplied} onChange={(event) => setRewardApplied(event.target.checked)} />
+                    <span className="checkout-reward-copy">
+                      <span className="checkout-reward-kicker">ACCOUNT REWARD</span>
+                      <strong>{rewardPercent}% off</strong>
+                      <small>Available on this order</small>
+                    </span>
+                  </label>
+                )}
                 {personalDiscounts.filter((discount) => discount.status === "available").map((discount) => {
                   const id = discount.discountId || discount.id;
                   const value = discount.discountType === "fixed"
@@ -543,41 +585,18 @@ export default function Checkout() {
                     : `${discount.discountValue}% off`;
                   return (
                     <label className={personalDiscountId === id ? "checkout-offer is-selected" : "checkout-offer"} key={id}>
-                      <input type="radio" name="discount" checked={personalDiscountId === id} onChange={() => { setPersonalDiscountId(id); setRewardApplied(false); setAppliedCoupon(null); }} />
-                      <span><strong>{discount.title || "Personal offer"}</strong><small>{value}</small></span>
+                      <input type="radio" name="discount" checked={personalDiscountId === id} onChange={() => { setPersonalDiscountId(id); setRewardApplied(false); }} />
+                      <span className="checkout-personal-offer-copy">
+                        <span className="checkout-personal-kicker">PERSONAL OFFER</span>
+                        <strong>{discount.title || "Exclusive customer offer"}</strong>
+                        <b>{value}</b>
+                      </span>
                     </label>
                   );
                 })}
                 {personalDiscountId && <button className="plain-button" type="button" onClick={() => setPersonalDiscountId("")}>Remove offer</button>}
               </section>
             )}
-
-            {!personalDiscountId && rewardPercent > 0 && (
-              <label className={rewardApplied ? "checkout-offer is-selected" : "checkout-offer"}>
-                <input type="checkbox" checked={rewardApplied} onChange={(event) => { setRewardApplied(event.target.checked); if (event.target.checked) setAppliedCoupon(null); }} />
-                <span><strong>Account reward</strong><small>{rewardPercent}% off</small></span>
-              </label>
-            )}
-
-            <section className="checkout-offers">
-              <h3>Coupon code</h3>
-              <div className="checkout-coupon-row">
-                <input
-                  aria-label="Coupon code"
-                  autoCapitalize="characters"
-                  maxLength="32"
-                  placeholder="Enter code"
-                  value={couponInput}
-                  onChange={(event) => setCouponInput(event.target.value.toUpperCase())}
-                />
-                <button className="button button-secondary" disabled={couponLoading || !couponInput.trim()} onClick={handleApplyCoupon} type="button">
-                  {couponLoading ? "Checking..." : currentCoupon ? "Applied" : "Apply"}
-                </button>
-              </div>
-              {couponMessage && <p className={currentCoupon ? "checkout-success-note" : "checkout-error"} role="status">{couponMessage}</p>}
-              {appliedCoupon && !currentCoupon && <p className="checkout-error" role="status">Basket changed. Apply the coupon again.</p>}
-              {currentCoupon && <button className="plain-button" type="button" onClick={() => { setAppliedCoupon(null); setCouponMessage(""); }}>Remove coupon</button>}
-            </section>
 
             {loadingOffers && <p className="muted-copy small-copy">Loading rewards and offers...</p>}
             {checkoutConfigError && <p className="checkout-error" role="alert">Checkout pricing could not load: {checkoutConfigError}</p>}
@@ -586,7 +605,6 @@ export default function Checkout() {
               <p><span>Subtotal</span><strong>{formatPrice(subtotal)}</strong></p>
               {personalDiscountId && <p className="checkout-discount"><span>Personal offer</span><strong>−{formatPrice(personalDiscountAmount)}</strong></p>}
               {rewardApplied && <p className="checkout-discount"><span>Account reward</span><strong>−{formatPrice(rewardDiscount)}</strong></p>}
-              {currentCoupon && <p className="checkout-discount"><span>Coupon {currentCoupon.code}</span><strong>−{formatPrice(currentCoupon.discountAmount)}</strong></p>}
               {shippingCharge > 0 && <p><span>Delivery</span><strong>{formatPrice(shippingCharge)}</strong></p>}
               {taxAmount > 0 && <p><span>{checkoutSettings.taxLabel || "Tax"}</span><strong>{formatPrice(taxAmount)}</strong></p>}
               <p className="checkout-grand-total"><span>Total</span><strong>{formatPrice(total)}</strong></p>

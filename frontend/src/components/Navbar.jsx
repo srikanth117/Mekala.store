@@ -1,19 +1,28 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import SearchBar from "./SearchBar.jsx";
+import OpenStreetMapPicker from "./OpenStreetMapPicker.jsx";
 import { useAuth } from "../hooks/useAuth.js";
-import { getCurrentDeliveryLocation } from "../services/currentLocationService.js";
-import { getRewardProgress } from "../services/orderService.js";
+import { getPersonalDiscounts, getRewardProgress } from "../services/orderService.js";
+import { enableOrderNotifications } from "../services/notificationService.js";
 import { lookupIndianPinCode } from "../services/pinCodeService.js";
 import { formatPrice } from "../utils/formatPrice.js";
 import "../styles/Navbar.css";
 
 const locationStorageKey = "mekala-location-selection-v1";
+const notificationDismissedStorageKey = "mekala-offers-notification-dismissed-v1";
 const pickupLocation = "Opposite Yellamma Temple, Indiramma Colony, Siddipet, Telangana";
+const defaultDeliveryAddress = "8-3-194/3, Parupalli Veedhi Rd, Azampura, Naseer Nagar, Siddipet, Telangana 502103, India";
 const defaultLocationSettings = {
-  fulfillment: "Pickup",
-  locations: { Pickup: pickupLocation, Delivery: "" },
+  fulfillment: "Delivery",
+  locations: { Pickup: pickupLocation, Delivery: defaultDeliveryAddress },
+  confirmed: { Pickup: true, Delivery: false },
 };
+
+function isFullDeliveryAddress(address) {
+  const parts = String(address || "").split(",").map((part) => part.trim()).filter(Boolean);
+  return parts.length >= 4 && /(?:^|\D)\d{6}(?:\D|$)/.test(address);
+}
 
 function readLocationSettings() {
   try {
@@ -30,7 +39,14 @@ function readLocationSettings() {
         fulfillment: data.fulfillment === "Pickup" ? "Pickup" : "Delivery",
         locations: {
           Pickup: typeof data.locations?.Pickup === "string" && data.locations.Pickup.trim() ? data.locations.Pickup : pickupLocation,
-          Delivery: typeof data.locations?.Delivery === "string" ? data.locations.Delivery : "",
+          Delivery: typeof data.locations?.Delivery === "string" && data.locations.Delivery.trim()
+            ? data.locations.Delivery
+            : defaultDeliveryAddress,
+        },
+        confirmed: {
+          Pickup: data.confirmed?.Pickup !== false,
+          Delivery: data.confirmed?.Delivery === true
+            && isFullDeliveryAddress(data.locations?.Delivery),
         },
       },
       error: "",
@@ -75,15 +91,18 @@ export default function Navbar({ onOpenCart, cartCount, cartTotal }) {
   const [locationOpen, setLocationOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [notificationOpen, setNotificationOpen] = useState(false);
   const [pinLookup, setPinLookup] = useState(null);
   const [selectedPostOffice, setSelectedPostOffice] = useState("0");
   const [pinLookupError, setPinLookupError] = useState("");
   const [pinLookupLoading, setPinLookupLoading] = useState(false);
-  const [currentLocationLoading, setCurrentLocationLoading] = useState(false);
   const [signOutError, setSignOutError] = useState("");
   const [rewardProgress, setRewardProgress] = useState(null);
   const [rewardLoading, setRewardLoading] = useState(false);
   const [rewardError, setRewardError] = useState("");
+  const [notificationBusy, setNotificationBusy] = useState(false);
+  const [notificationMessage, setNotificationMessage] = useState("");
+  const [personalOffers, setPersonalOffers] = useState([]);
 
   useEffect(() => {
     let active = true;
@@ -91,6 +110,7 @@ export default function Navbar({ onOpenCart, cartCount, cartTotal }) {
       setRewardProgress(null);
       setRewardLoading(false);
       setRewardError("");
+      setPersonalOffers([]);
       return () => { active = false; };
     }
 
@@ -100,6 +120,9 @@ export default function Navbar({ onOpenCart, cartCount, cartTotal }) {
       .then((progress) => { if (active) setRewardProgress(progress); })
       .catch((error) => { if (active) setRewardError(error?.message || "Could not load rewards."); })
       .finally(() => { if (active) setRewardLoading(false); });
+    getPersonalDiscounts(user)
+      .then((offers) => { if (active) setPersonalOffers(offers.filter((offer) => offer.status === "available")); })
+      .catch(() => { if (active) setPersonalOffers([]); });
     return () => { active = false; };
   }, [user?.uid, user?.phoneNumber]);
 
@@ -114,6 +137,8 @@ export default function Navbar({ onOpenCart, cartCount, cartTotal }) {
   const rewardsLeft = rewardProgress?.verifiedPhone
     ? Math.max(0, 3 - rewardProgress.completedOrders)
     : null;
+  const notificationCount = personalOffers.length
+    + (rewardProgress?.nextDiscountPercent ? 1 : 0);
 
   useEffect(() => {
     if (!menuOpen) return undefined;
@@ -147,7 +172,7 @@ export default function Navbar({ onOpenCart, cartCount, cartTotal }) {
     const selectedLocation = locations[option];
     persistLocationSettings({ ...locationState.settings, fulfillment: option });
     setLocationDraft(selectedLocation);
-    setLocationOpen(!selectedLocation);
+    setLocationOpen(!locationState.settings.confirmed[option]);
     setSearchOpen(false);
     setMenuOpen(false);
     setPinLookup(null);
@@ -158,6 +183,7 @@ export default function Navbar({ onOpenCart, cartCount, cartTotal }) {
     setMenuOpen((open) => !open);
     setSearchOpen(false);
     setLocationOpen(false);
+    if (notificationOpen) dismissNotifications();
     setPinLookup(null);
     setPinLookupError("");
   }
@@ -199,33 +225,71 @@ export default function Navbar({ onOpenCart, cartCount, cartTotal }) {
       locationToSave = `${postOffice.name}, ${postOffice.district}, ${postOffice.state} · ${postOffice.pinCode}`;
     }
 
+    if (fulfillment === "Delivery" && !isFullDeliveryAddress(locationToSave)) {
+      if (pinLookup?.pin === selectedLocation) {
+        setLocationDraft(`${locationToSave}, `);
+        setPinLookup(null);
+      }
+      setPinLookupError("Please add your house or flat number, street, area, city, state, and 6-digit PIN code before confirming delivery.");
+      return;
+    }
+
     persistLocationSettings({
       ...locationState.settings,
       locations: { ...locations, [fulfillment]: locationToSave },
+      confirmed: { ...locationState.settings.confirmed, [fulfillment]: true },
     });
     setLocationDraft(locationToSave);
     setLocationOpen(false);
-  }
-
-  async function fillCurrentLocation() {
-    setCurrentLocationLoading(true);
-    setPinLookupError("");
-    setPinLookup(null);
-    try {
-      setLocationDraft(await getCurrentDeliveryLocation());
-    } catch (error) {
-      setPinLookupError(error.message || "Could not get your current location. Enter your area manually.");
-    } finally {
-      setCurrentLocationLoading(false);
-    }
   }
 
   function toggleAccountMenu() {
     setMenuOpen((open) => !open);
     setSearchOpen(false);
     setLocationOpen(false);
+    if (notificationOpen) dismissNotifications();
     setPinLookup(null);
     setPinLookupError("");
+  }
+
+  function toggleNotifications() {
+    setNotificationOpen((open) => {
+      if (open) {
+        try {
+          window.localStorage.setItem(notificationDismissedStorageKey, "true");
+        } catch {
+          // Notification dismissal remains effective for this page session.
+        }
+        return false;
+      }
+      return true;
+    });
+  }
+
+  function dismissNotifications() {
+    setNotificationOpen(false);
+    try {
+      window.localStorage.setItem(notificationDismissedStorageKey, "true");
+    } catch {
+      // Notification dismissal remains effective for this page session.
+    }
+  }
+
+  async function handleEnableNotifications() {
+    if (!user) {
+      window.location.assign("/login");
+      return;
+    }
+    setNotificationBusy(true);
+    setNotificationMessage("");
+    try {
+      await enableOrderNotifications(user);
+      setNotificationMessage("Special offers & order alerts enabled");
+    } catch (error) {
+      setNotificationMessage(error?.message || "Could not enable notifications.");
+    } finally {
+      setNotificationBusy(false);
+    }
   }
 
   function openLocationPicker() {
@@ -233,6 +297,7 @@ export default function Navbar({ onOpenCart, cartCount, cartTotal }) {
     setLocationOpen((open) => !open);
     setSearchOpen(false);
     setMenuOpen(false);
+    if (notificationOpen) dismissNotifications();
     setPinLookup(null);
     setPinLookupError("");
   }
@@ -281,7 +346,6 @@ export default function Navbar({ onOpenCart, cartCount, cartTotal }) {
             <button
               aria-pressed={fulfillment === option}
               className={fulfillment === option ? "fulfillment-option is-selected" : "fulfillment-option"}
-              disabled={currentLocationLoading}
               key={option}
               onClick={() => selectFulfillment(option)}
               type="button"
@@ -297,35 +361,61 @@ export default function Navbar({ onOpenCart, cartCount, cartTotal }) {
             aria-label={location ? `${fulfillment} location: ${location}. Change location` : `Select ${fulfillment.toLowerCase()} location`}
             className="location-select"
             onClick={openLocationPicker}
+            title={location || `Select ${fulfillment.toLowerCase()} location`}
             type="button"
           >
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z" /><circle cx="12" cy="10" r="2.2" /></svg>
-            <span className="location-full">{location || `Select ${fulfillment.toLowerCase()} location`}</span>
-            <span className="location-short">{location ? location.split(",").slice(-2).join(",").trim() : `Set ${fulfillment.toLowerCase()} location`}</span>
-            <span className="location-chevron" aria-hidden="true">⌄</span>
+            <span className="location-copy">
+              <span className="location-address">{location || `Select ${fulfillment.toLowerCase()} location`}</span>
+            </span>
+            <svg className="location-chevron" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="m4 6 4 4 4-4" />
+            </svg>
           </button>
           {locationOpen && (
             <form aria-labelledby="location-picker-title" className="location-popover" id="location-picker" onSubmit={chooseLocation}>
               <div className="location-popover-heading">
                 <h2 id="location-picker-title">Choose {fulfillment.toLowerCase()} location</h2>
-                <p>{fulfillment === "Delivery" ? "Enter the area or PIN code where you’d like your order delivered." : "Enter the area or branch you’d like to pick up from."}</p>
+                <p>{fulfillment === "Delivery" ? "Confirm your full home-delivery address or enter a 6-digit PIN code." : "Enter the area or branch you’d like to pick up from."}</p>
               </div>
-              <label htmlFor="order-location">{fulfillment === "Delivery" ? "Delivery area or PIN code" : "Pickup area or branch"}</label>
-              <input
-                autoComplete={fulfillment === "Delivery" ? "postal-code" : "off"}
-                disabled={pinLookupLoading || currentLocationLoading}
-                id="order-location"
-                maxLength="100"
-                name="location"
-                onChange={(event) => {
-                  setLocationDraft(event.target.value);
-                  setPinLookup(null);
-                  setPinLookupError("");
-                }}
-                placeholder={fulfillment === "Delivery" ? "e.g. Indiranagar or 560038" : "Enter pickup area or branch"}
-                required
-                value={locationDraft}
-              />
+              {fulfillment === "Delivery" && (
+                <OpenStreetMapPicker onAddressChange={setLocationDraft} />
+              )}
+              <label htmlFor="order-location">{fulfillment === "Delivery" ? "Full delivery address or PIN code" : "Pickup area or branch"}</label>
+              {fulfillment === "Delivery" ? (
+                <textarea
+                  autoComplete="street-address"
+                  disabled={pinLookupLoading}
+                  id="order-location"
+                  maxLength="500"
+                  name="location"
+                  onChange={(event) => {
+                    setLocationDraft(event.target.value);
+                    setPinLookup(null);
+                    setPinLookupError("");
+                  }}
+                  placeholder="House/flat, street, area, city, state and 6-digit PIN"
+                  required
+                  rows="4"
+                  value={locationDraft}
+                />
+              ) : (
+                <input
+                  autoComplete="off"
+                  disabled={pinLookupLoading}
+                  id="order-location"
+                  maxLength="500"
+                  name="location"
+                  onChange={(event) => {
+                    setLocationDraft(event.target.value);
+                    setPinLookup(null);
+                    setPinLookupError("");
+                  }}
+                  placeholder="Enter pickup area or branch"
+                  required
+                  value={locationDraft}
+                />
+              )}
               {fulfillment === "Pickup" && (
                 <a
                   className="location-directions"
@@ -335,21 +425,6 @@ export default function Navbar({ onOpenCart, cartCount, cartTotal }) {
                 >
                   View pickup location on map
                 </a>
-              )}
-              {fulfillment === "Delivery" && (
-                <>
-                  <button
-                    className="location-current"
-                    disabled={pinLookupLoading || currentLocationLoading}
-                    onClick={fillCurrentLocation}
-                    type="button"
-                  >
-                    {currentLocationLoading ? "Finding your location..." : "Use my current location"}
-                  </button>
-                  <p className="location-picker-note">
-                    Your browser will ask permission. GPS coordinates are sent to OpenStreetMap to find a readable address. Address data © <a href="https://www.openstreetmap.org/copyright" rel="noreferrer" target="_blank">OpenStreetMap contributors</a>.
-                  </p>
-                </>
               )}
               {pinLookup?.pin === locationDraft.trim() && (
                 <div className="location-results">
@@ -365,9 +440,9 @@ export default function Navbar({ onOpenCart, cartCount, cartTotal }) {
               )}
               {pinLookupError && <p className="location-lookup-error" role="alert">{pinLookupError}</p>}
               <p className="location-picker-note">
-                Enter an Indian 6-digit PIN to find postal areas, or type an area name. Store delivery availability isn’t verified.
+                Enter a full address for home delivery, or an Indian 6-digit PIN to find postal areas. Store delivery availability isn’t verified.
               </p>
-              <button className="location-apply" disabled={pinLookupLoading || currentLocationLoading} type="submit">
+              <button className="location-apply" disabled={pinLookupLoading} type="submit">
                 {pinLookupLoading
                   ? "Finding location..."
                   : pinLookup?.pin === locationDraft.trim()
@@ -383,15 +458,33 @@ export default function Navbar({ onOpenCart, cartCount, cartTotal }) {
         <nav aria-label="Main navigation" className="primary-nav">
           <a aria-current={currentPathname.startsWith("/products") || currentPathname.startsWith("/shop") || currentPathname.startsWith("/category/") ? "page" : undefined} href="/products"><AccountIcon name="shop" /><span>Shop</span></a>
           <a aria-current={currentPathname === "/my-orders" ? "page" : undefined} href="/my-orders"><AccountIcon name="orders" /><span>Your Orders</span></a>
-          <a aria-current={currentPathname === "/rewards" ? "page" : undefined} href="/rewards"><AccountIcon name="rewards" /><span>Rewards</span></a>
-          <a aria-current={currentPathname === "/about" ? "page" : undefined} href="/about"><span>About</span></a>
         </nav>
         <div className="nav-actions">
+          <div className="notification-wrap">
+            <button
+              aria-expanded={notificationOpen}
+              aria-label={`Dismiss rewards and notifications, ${notificationCount} active benefit${notificationCount === 1 ? "" : "s"}`}
+              className={`toolbar-icon notification-button${notificationOpen ? " is-open" : ""}`}
+              onClick={toggleNotifications}
+              title={notificationMessage || "Rewards and offers"}
+              type="button"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Z" />
+                <path d="M10 21h4" />
+              </svg>
+              {notificationCount > 0 && (
+                <span className="notification-count" aria-hidden="true">
+                  {notificationCount > 99 ? "99+" : notificationCount}
+                </span>
+              )}
+            </button>
+          </div>
           <button
             aria-expanded={searchOpen}
             aria-label="Search products"
             className={`toolbar-icon search-trigger${searchOpen ? " is-open" : ""}`}
-            onClick={() => setSearchOpen((open) => !open)}
+            onClick={() => { setSearchOpen((open) => !open); if (notificationOpen) dismissNotifications(); setMenuOpen(false); setLocationOpen(false); }}
             type="button"
           >
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 4 4" /></svg>
@@ -419,6 +512,7 @@ export default function Navbar({ onOpenCart, cartCount, cartTotal }) {
               <span>{cartCount} {cartCount === 1 ? "item" : "items"}</span>
               <strong>{formatPrice(cartTotal)}</strong>
             </span>
+            {cartCount > 0 && <span className="bag-count-badge" aria-hidden="true">{cartCount > 99 ? "99+" : cartCount}</span>}
           </button>
           <button
             aria-expanded={menuOpen}
@@ -435,16 +529,65 @@ export default function Navbar({ onOpenCart, cartCount, cartTotal }) {
           </button>
         </div>
       </div>
+      {notificationOpen && (
+        <div className="notification-message-box" role="dialog" aria-label="Rewards and offers">
+          <div className="notification-popover-heading">
+            <div>
+              <span>YOUR BENEFITS</span>
+              <h2>Rewards &amp; offers</h2>
+            </div>
+            <button type="button" aria-label="Close notifications" onClick={dismissNotifications}>×</button>
+          </div>
+          {rewardProgress ? (
+            <a className="notification-reward-card" href="/rewards" onClick={dismissNotifications}>
+              <span>ACCOUNT REWARD</span>
+              <strong>{rewardProgress.nextDiscountPercent ? `${rewardProgress.nextDiscountPercent}% off` : "Rewards complete"}</strong>
+              <small>{rewardProgress.nextDiscountPercent ? "Available on your next eligible order" : "View your reward history"}</small>
+            </a>
+          ) : (
+            <a className="notification-reward-card" href={user ? "/rewards" : "/login"} onClick={dismissNotifications}>
+              <span>ACCOUNT REWARD</span>
+              <strong>{user ? "Checking rewards…" : "Sign in for rewards"}</strong>
+              <small>Earn up to 30% on your first order</small>
+            </a>
+          )}
+          {personalOffers.length > 0 ? personalOffers.map((offer) => {
+            const value = offer.discountType === "fixed"
+              ? `${formatPrice(offer.discountValue)} off`
+              : `${offer.discountValue}% off`;
+            return (
+              <a className="notification-personal-card" href="/my-offers" key={offer.discountId || offer.id} onClick={dismissNotifications}>
+                <span>PERSONAL OFFER</span>
+                <strong>{offer.title || "Exclusive customer offer"}</strong>
+                <b>{value}</b>
+              </a>
+            );
+          }) : (
+            <a className="notification-personal-card is-empty" href="/my-offers" onClick={dismissNotifications}>
+              <span>PERSONAL OFFER</span>
+              <strong>No active personal offer</strong>
+              <small>Offers are added based on your order history</small>
+            </a>
+          )}
+          <button className="notification-enable" disabled={notificationBusy} onClick={handleEnableNotifications} type="button">
+            {notificationBusy
+              ? "Allowing alerts…"
+              : notificationMessage
+                ? notificationMessage
+                : user
+                  ? "Allow special offer alerts"
+                  : "Sign in & allow offers"}
+          </button>
+        </div>
+      )}
       {searchOpen && <div className="toolbar-popover search-popover"><SearchBar /></div>}
       {menuOpen && !user && (
         <nav aria-label="Store menu" className="toolbar-popover menu-popover">
           <a href="/">Home</a>
           <a href="/products">Shop all cuts</a>
-          <a href="/rewards">Rewards</a>
           <a href="/products?category=Goat">Goat</a>
           <a href="/products?category=Sheep">Sheep</a>
           <a href="/products?category=Mutton">Mutton</a>
-          <a href="/about">Our butcher shop</a>
           <a href="/my-orders">Your Orders</a>
           <a href="/contact">Contact</a>
         </nav>

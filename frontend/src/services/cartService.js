@@ -13,6 +13,60 @@ import { getProductById } from "./productService.js";
 
 const CART_SYNC_EVENT = "mekala-appwrite-cart-synced";
 
+function getBaseProductId(cartItemId) {
+  return String(cartItemId || "").split("__", 1)[0];
+}
+
+function parseCustomization(value) {
+  if (value && typeof value === "object" && !Array.isArray(value)) return value;
+  if (typeof value !== "string" || !value.trim()) return null;
+  try {
+    const parsed = JSON.parse(value);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function createCartItem(product, id, quantity, customizationValue) {
+  const customization = parseCustomization(customizationValue);
+  if (!customization || !Number.isSafeInteger(customization.weightGrams)
+    || customization.weightGrams < 100 || customization.weightGrams > 10000) {
+    return { ...product, id, quantity, baseProductId: product.id, customization: null };
+  }
+  const configuredProduct = buildCustomizedCartItem(product, customization);
+  return { ...configuredProduct, id, quantity, baseProductId: product.id };
+}
+
+function buildCustomizedCartItem(product, customization) {
+  const baseWeightMatch = /^(\d+(?:\.\d+)?)\s*(kg|g)$/i.exec(String(product.weight || "").trim());
+  const baseWeight = baseWeightMatch
+    ? Math.round(Number(baseWeightMatch[1]) * (baseWeightMatch[2].toLowerCase() === "kg" ? 1000 : 1))
+    : 500;
+  const weightGrams = customization.weightGrams;
+  const trimming = Array.isArray(customization.trimming)
+    ? customization.trimming.filter((choice) => typeof choice === "string").slice(0, 2)
+    : [];
+  const extraClean = customization.extraClean === true;
+  const instructions = typeof customization.instructions === "string"
+    ? customization.instructions.slice(0, 150)
+    : "";
+  const hasCustomization = weightGrams !== baseWeight || trimming.length > 0 || extraClean || instructions.trim();
+  return {
+    ...product,
+    weight: weightGrams >= 1000
+      ? `${Number((weightGrams / 1000).toFixed(2))} kg`
+      : `${weightGrams} g`,
+    price: Math.round(((product.price * weightGrams) / baseWeight) * 100) / 100,
+    originalPrice: product.originalPrice
+      ? Math.round(((product.originalPrice * weightGrams) / baseWeight) * 100) / 100
+      : undefined,
+    customization: hasCustomization
+      ? { weightGrams, trimming, extraClean, instructions }
+      : null,
+  };
+}
+
 function notifyCartSynced(uid) {
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent(CART_SYNC_EVENT, { detail: uid }));
@@ -32,9 +86,9 @@ function parseGuestMerges(raw) {
 
 function hydrateCartRows(rows = []) {
   return rows.flatMap((record) => {
-    const product = getProductById(record.productId);
+    const product = getProductById(getBaseProductId(record.productId));
     if (!product || !Number.isSafeInteger(record?.quantity) || record.quantity < 1) return [];
-    return [{ ...product, quantity: record.quantity }];
+    return [createCartItem(product, record.productId, record.quantity, record.customization)];
   });
 }
 
@@ -50,7 +104,7 @@ async function listUserCartRows(uid) {
 
 async function findCartItemRow(uid, productId) {
   if (!uid) throw new Error("Sign in before syncing your cart.");
-  if (!getProductById(productId)) throw new Error("This product is no longer available.");
+  if (!getProductById(getBaseProductId(productId))) throw new Error("This product is no longer available.");
   const response = await getAppwriteTablesDB().listRows({
     databaseId: appwriteConfig.databaseId,
     tableId: COLLECTIONS.carts,
@@ -65,8 +119,9 @@ async function findCartItemRow(uid, productId) {
 
 export function serializeCart(items) {
   return items.reduce((cart, item) => {
-    if (getProductById(item.id) && Number.isSafeInteger(item.quantity) && item.quantity > 0) {
-      cart[item.id] = { quantity: item.quantity };
+    const productId = item.baseProductId || getBaseProductId(item.id);
+    if (getProductById(productId) && Number.isSafeInteger(item.quantity) && item.quantity > 0) {
+      cart[item.id] = { quantity: item.quantity, customization: item.customization || null };
     }
     return cart;
   }, {});
@@ -75,9 +130,9 @@ export function serializeCart(items) {
 export function hydrateCart(data) {
   if (!data || typeof data !== "object" || Array.isArray(data)) return [];
   return Object.entries(data).flatMap(([id, record]) => {
-    const product = getProductById(id);
+    const product = getProductById(getBaseProductId(id));
     if (!product || !Number.isSafeInteger(record?.quantity) || record.quantity < 1) return [];
-    return [{ ...product, quantity: record.quantity }];
+    return [createCartItem(product, id, record.quantity, record.customization)];
   });
 }
 
@@ -139,6 +194,7 @@ export async function mergeGuestCart(uid, guestCartId, guestItems) {
       uid,
       productId,
       quantity: currentQuantity + guestRecord.quantity,
+      customization: guestRecord.customization ? JSON.stringify(guestRecord.customization) : "",
       guestMerges: JSON.stringify(mergedGuests),
       updatedAt: now,
     };
@@ -169,9 +225,9 @@ export async function mergeGuestCart(uid, guestCartId, guestItems) {
   return hydrateCartRows(rows);
 }
 
-export async function addUserCartItem(uid, productId) {
+export async function addUserCartItem(uid, item) {
   const tablesDB = getAppwriteTablesDB();
-  const existing = await findCartItemRow(uid, productId);
+  const existing = await findCartItemRow(uid, item.id);
   const now = new Date().toISOString();
   if (existing) {
     const quantity = Number.isSafeInteger(existing.quantity) && existing.quantity > 0
@@ -183,6 +239,7 @@ export async function addUserCartItem(uid, productId) {
       rowId: existing.$id,
       data: {
         quantity: quantity + 1,
+        customization: item.customization ? JSON.stringify(item.customization) : "",
         updatedAt: now,
       },
     });
@@ -193,8 +250,9 @@ export async function addUserCartItem(uid, productId) {
       rowId: ID.unique(),
       data: {
         uid,
-        productId,
+        productId: item.id,
         quantity: 1,
+        customization: item.customization ? JSON.stringify(item.customization) : "",
         guestMerges: "{}",
         updatedAt: now,
       },

@@ -19,8 +19,7 @@ function getCoordinates() {
   });
 }
 
-export async function getCurrentDeliveryLocation() {
-  const { latitude, longitude } = await getCoordinates();
+export async function getDeliveryAddressFromCoordinates(latitude, longitude, { signal } = {}) {
   const params = new URLSearchParams({
     format: "jsonv2",
     lat: String(latitude),
@@ -30,8 +29,12 @@ export async function getCurrentDeliveryLocation() {
   });
   let response;
   try {
-    response = await fetch(`https://nominatim.openstreetmap.org/reverse?${params}`);
-  } catch {
+    response = await fetch(`https://nominatim.openstreetmap.org/reverse?${params}`, {
+      headers: { "Accept-Language": "en" },
+      signal,
+    });
+  } catch (error) {
+    if (error?.name === "AbortError") throw error;
     throw new Error("Could not reach OpenStreetMap to find your address. Enter your area manually.");
   }
   if (!response.ok) {
@@ -44,21 +47,16 @@ export async function getCurrentDeliveryLocation() {
   } catch {
     throw new Error("The address lookup returned an invalid response. Enter your area manually.");
   }
-  const address = result?.address;
-  if (!address || typeof address !== "object") {
-    throw new Error("No address was found for your current location. Enter your area manually.");
-  }
-
-  const street = [address.house_number, address.road].filter(Boolean).join(" ");
-  const neighbourhood = address.neighbourhood || address.suburb || address.residential;
-  const city = address.city || address.town || address.village || address.city_district || address.county;
-  const location = [street, neighbourhood, city, address.state, address.postcode]
-    .filter((part, index, parts) => part && parts.indexOf(part) === index)
-    .join(", ");
+  const location = typeof result?.display_name === "string" ? result.display_name.trim() : "";
 
   if (!location) {
     throw new Error("No readable address was found for your current location. Enter your area manually.");
   }
 
   return location;
+}
+
+export async function getCurrentDeliveryLocation() {
+  const { latitude, longitude } = await getCoordinates();
+  return getDeliveryAddressFromCoordinates(latitude, longitude);
 }

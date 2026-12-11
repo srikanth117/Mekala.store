@@ -1,4 +1,4 @@
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import ProductCard from "../components/ProductCard.jsx";
 import { useCart } from "../hooks/useCart.js";
 import { useProducts } from "../hooks/useProducts.js";
@@ -8,6 +8,53 @@ export default function Home() {
   const { products, error: catalogError } = useProducts();
   const { addToCart, cartReady } = useCart();
   const bestsellerTrack = useRef(null);
+  const [activeHeroSlide, setActiveHeroSlide] = useState(0);
+  const heroSlides = useMemo(() => [
+    {
+      label: "PREMIUM HALAL SELECTION · SIDDIPET",
+      title: "Fresh goat & sheep cuts in Siddipet",
+      description: "Choose goat, sheep, and mutton cuts prepared to order with clear counter weights. Book pickup from our Siddipet counter or choose local delivery at checkout.",
+      image: "https://images.unsplash.com/photo-1607623814075-e51df1bdc82f?auto=format&fit=crop&w=1400&q=85",
+      alt: "Freshly prepared goat and sheep cuts from Mekala.Store",
+      noteLabel: "SIDDIPET COUNTER",
+      noteTitle: "Cut fresh every morning",
+      noteText: "Opposite Yellamma Temple, Indiramma Colony · Open daily for pickup & delivery",
+    },
+    {
+      label: "COUNTER-WEIGHED · EXACTLY YOURS",
+      title: "Honest cuts. Perfect portions.",
+      description: "Choose 250 g, 500 g, or 1 kg and prepare your order exactly the way your family cooks.",
+      image: "https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=1400&q=85",
+      alt: "Freshly prepared meat portions ready for cooking",
+      noteLabel: "YOUR WEIGHT",
+      noteTitle: "Choose 250 g, 500 g or 1 kg",
+      noteText: "Every order is prepared and weighed at the counter",
+    },
+    {
+      label: "FRESH DAILY · READY TO COOK",
+      title: "Family meals start here",
+      description: "From quick boneless pieces to slow-cook favourites, find fresh cuts for every recipe.",
+      image: "https://images.unsplash.com/photo-1600891964092-4316c288032e?auto=format&fit=crop&w=1400&q=85",
+      alt: "Fresh cuts prepared for family meals",
+      noteLabel: "FRESH SELECTION",
+      noteTitle: "Ready for your recipe",
+      noteText: "Curry cuts, chops, shoulder and fresh mince",
+    },
+    {
+      label: "MORE ORDERS. MORE REWARD.",
+      title: "Your next meals deserve a better price",
+      description: "Earn a personal reward on each of your first three completed orders.",
+      image: "https://images.unsplash.com/photo-1529692236671-f1f6cf9683ba?auto=format&fit=crop&w=1400&q=85",
+      alt: "Fresh premium meat prepared for family meals",
+      rewards: true,
+    },
+  ], []);
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setActiveHeroSlide((current) => (current + 1) % heroSlides.length);
+    }, 4000);
+    return () => window.clearInterval(timer);
+  }, [heroSlides.length]);
   const categories = useMemo(() => [
     { name: "Goat", image: products[0]?.image || "/mekala-logo.png", detail: "Curry cuts & boneless", href: "/category/Goat" },
     { name: "Sheep", image: products[1]?.image || "/mekala-logo.png", detail: "Chops, shoulder & more", href: "/category/Sheep" },
@@ -43,33 +90,68 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="hero-banner">
-        <div className="hero-banner-copy">
-          <p className="hero-premium-label"><span aria-hidden="true" /> PREMIUM HALAL SELECTION · SIDDIPET</p>
-          <h1>Fresh goat &amp; sheep cuts in Siddipet</h1>
-          <p className="hero-description">Choose goat, sheep, and mutton cuts prepared to order with clear counter weights. Book pickup from our Siddipet counter or choose local delivery at checkout.</p>
+      <section className="hero-banner" aria-roledescription="carousel" aria-label="Mekala.Store highlights">
+        <div className="hero-banner-copy" key={`copy-${activeHeroSlide}`}>
+          <p className="hero-premium-label"><span aria-hidden="true" /> {heroSlides[activeHeroSlide].label}</p>
+          <h1>{heroSlides[activeHeroSlide].title}</h1>
+          <p className="hero-description">{heroSlides[activeHeroSlide].description}</p>
           <div className="hero-actions">
             <a className="button button-primary" href="/products">Shop all cuts <span aria-hidden="true">→</span></a>
             <a className="hero-secondary-link" href="/about">Meet our butcher shop →</a>
           </div>
-          <div className="hero-details" aria-label="Store assurances">
-            <span>100% HALAL CERTIFIED</span>
-            <span>EXACT COUNTER WEIGHT</span>
-            <span>SAME-DAY &amp; SCHEDULED DELIVERY</span>
-          </div>
+          {heroSlides[activeHeroSlide].rewards && (
+            <div className="hero-reward-strip" aria-label="First three order rewards">
+              <div><span>1st order</span><strong>30%</strong></div>
+              <div><span>2nd order</span><strong>20%</strong></div>
+              <div><span>3rd order</span><strong>10%</strong></div>
+              <p>Regular customers can also receive personal offers based on order history.</p>
+            </div>
+          )}
+          {!heroSlides[activeHeroSlide].rewards && (
+            <div className="hero-details" aria-label="Store assurances">
+              <span>100% HALAL CERTIFIED</span>
+              <span>EXACT COUNTER WEIGHT</span>
+              <span>SAME-DAY &amp; SCHEDULED DELIVERY</span>
+            </div>
+          )}
         </div>
         <div className="hero-photo">
           <img
             className="hero-banner-image"
-            src="https://images.unsplash.com/photo-1607623814075-e51df1bdc82f?auto=format&fit=crop&w=1400&q=85"
-            alt="Freshly prepared goat and sheep cuts from Mekala.Store"
+            key={`image-${activeHeroSlide}`}
+            src={heroSlides[activeHeroSlide].image}
+            alt={heroSlides[activeHeroSlide].alt}
             decoding="async"
           />
-          <div className="hero-photo-note">
-            <span>SIDDIPET COUNTER</span>
-            <strong>Cut fresh every morning</strong>
-            <span>Opposite Yellamma Temple, Indiramma Colony · Open daily for pickup &amp; delivery</span>
-          </div>
+        </div>
+        <button
+          className="hero-slider-arrow hero-slider-prev"
+          type="button"
+          aria-label="Previous highlight"
+          onClick={() => setActiveHeroSlide((current) => (current - 1 + heroSlides.length) % heroSlides.length)}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg>
+        </button>
+        <button
+          className="hero-slider-arrow hero-slider-next"
+          type="button"
+          aria-label="Next highlight"
+          onClick={() => setActiveHeroSlide((current) => (current + 1) % heroSlides.length)}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
+        </button>
+        <div className="hero-slider-dots" role="tablist" aria-label="Choose highlight">
+          {heroSlides.map((slide, index) => (
+            <button
+              aria-label={`Show highlight ${index + 1}: ${slide.title}`}
+              aria-selected={activeHeroSlide === index}
+              className={activeHeroSlide === index ? "is-active" : ""}
+              key={slide.title}
+              onClick={() => setActiveHeroSlide(index)}
+              role="tab"
+              type="button"
+            />
+          ))}
         </div>
       </section>
 
@@ -140,9 +222,9 @@ export default function Home() {
 
       <section className="home-rewards-callout" aria-labelledby="home-rewards-title">
         <div className="home-rewards-copy">
-          <p className="eyebrow">A LITTLE EXTRA FOR COMING BACK</p>
-          <h2 id="home-rewards-title">Rewards for your first three completed orders.</h2>
-          <p>Verify your phone number to unlock order rewards. Your next eligible reward is shown at checkout.</p>
+          <p className="eyebrow">THE MEKALA VIP REWARD</p>
+          <h2 id="home-rewards-title">Come back for fresher cuts. Stay for better offers.</h2>
+          <p>Verify your phone to unlock rewards on your first three completed orders. Regular customers may also receive personal offers based on order history.</p>
           <a className="button button-light" href="/rewards">Explore rewards <span aria-hidden="true">→</span></a>
         </div>
         <div className="home-reward-tiers" aria-label="First three order reward tiers">

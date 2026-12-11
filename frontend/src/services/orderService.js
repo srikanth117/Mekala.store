@@ -223,7 +223,12 @@ export async function createCashOnDeliveryOrder({
       address: address.trim(),
       deliveryDate,
       fulfillment,
-      items: items.map((item) => ({ id: item.id, quantity: item.quantity })),
+      items: items.map((item) => ({
+        id: item.baseProductId || item.id.split("__", 1)[0],
+        cartItemId: item.id,
+        quantity: item.quantity,
+        ...(item.customization || {}),
+      })),
       rewardApplied: Boolean(rewardApplied),
       rewardPercent: rewardApplied ? Number(rewardPercent) : 0,
       personalDiscountApplied: Boolean(personalDiscountApplied),

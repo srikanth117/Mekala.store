@@ -133,7 +133,7 @@ export function CartProvider({ children }) {
     if (userId) {
       if (!canEditAccountCart()) return false;
       try {
-        await addUserCartItem(userId, product.id);
+        await addUserCartItem(userId, product);
         setCartError("");
         setCartNotice({ id: ++cartNoticeIdRef.current, message: `${product.name} added to your cart.` });
         return true;

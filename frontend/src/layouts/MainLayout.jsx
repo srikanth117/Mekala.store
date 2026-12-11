@@ -5,6 +5,7 @@ import Navbar from "../components/Navbar.jsx";
 import { useCart } from "../hooks/useCart.js";
 import { useAuth } from "../hooks/useAuth.js";
 import { listenForOrderNotifications } from "../services/notificationService.js";
+import { formatPrice } from "../utils/formatPrice.js";
 
 export default function MainLayout({ children }) {
   const [cartOpen, setCartOpen] = useState(false);
@@ -66,8 +67,14 @@ export default function MainLayout({ children }) {
         </main>
         {cartNotice && (
           <div className="cart-add-notice" key={cartNotice.id} role="status" aria-live="polite">
-            <span aria-hidden="true">✓</span>
-            <span>{cartNotice.message}</span>
+            <span className="cart-add-notice-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M5 8h14l-1 12H6L5 8Z" /><path d="M9 9V6a3 3 0 0 1 6 0v3" /></svg>
+            </span>
+            <span className="cart-add-notice-copy">
+              <strong>Added to cart</strong>
+              <span>{cartCount} {cartCount === 1 ? "item" : "items"} · {formatPrice(cartTotal)}</span>
+            </span>
+            <button type="button" onClick={() => setCartOpen(true)}>View cart</button>
           </div>
         )}
         <Footer />

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { getOrderTitle } from "../OrderProgress.jsx";
 import { getAdminActionErrorMessage, getAdminOrderAudit } from "../../services/adminService.js";
 import { formatPrice } from "../../utils/formatPrice.js";
+import { describeCustomization } from "../../utils/productCustomization.js";
 import {
   NEXT_PRIMARY_STATUS,
   formatDate,
@@ -353,6 +354,7 @@ export function OrderDetailsModal({ order, storeSettings, onStatusChange, onPaym
             <p key={`${item.id || item.name}-${index}`}>
               <strong>{item.name}</strong> ({item.weight || "—"}) × {item.quantity || 1} —{" "}
               {formatPrice(item.lineTotal ?? Number(item.price || 0) * Number(item.quantity || 1))}
+              {item.customization && <small className="admin-cell-subtitle">{describeCustomization(item.customization)}</small>}
             </p>
           ))}
           {Number(order.discountAmount || order.discount || 0) > 0 && (

@@ -1,11 +1,20 @@
-import { useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useCart } from "../hooks/useCart.js";
 import { useProducts } from "../hooks/useProducts.js";
 import ProductCard from "../components/ProductCard.jsx";
+import ProductCustomizationModal from "../components/ProductCustomizationModal.jsx";
 import { formatPrice } from "../utils/formatPrice.js";
+import {
+  formatWeight,
+  getPriceForWeight,
+  getPricePerKilogram,
+} from "../utils/productCustomization.js";
 import { applySeo, buildBreadcrumbJsonLd, getSiteUrl } from "../utils/seo.js";
 
 export default function ProductDetails() {
+  const [customizationOpen, setCustomizationOpen] = useState(false);
+  const [selectedWeight, setSelectedWeight] = useState(500);
+  const closeCustomization = useCallback(() => setCustomizationOpen(false), []);
   const { products, error } = useProducts();
   const productId = new URLSearchParams(window.location.search).get("id");
   const product = products.find((item) => item.id === productId)
@@ -66,6 +75,14 @@ export default function ProductDetails() {
   const discount = product.originalPrice > product.price
     ? Math.round((1 - product.price / product.originalPrice) * 100)
     : 0;
+  const pricePerKilogram = getPricePerKilogram(product);
+  const selectedPrice = getPriceForWeight(product, selectedWeight);
+  const originalSelectedPrice = discount > 0
+    ? getPriceForWeight(product, selectedWeight, product.originalPrice)
+    : null;
+  const originalPricePerKilogram = discount > 0
+    ? getPricePerKilogram(product, product.originalPrice)
+    : null;
   return (
     <section className="content-page product-detail-page">
       <nav aria-label="Breadcrumb" className="breadcrumbs">
@@ -85,16 +102,14 @@ export default function ProductDetails() {
           {product.badge && <span className="detail-badge">{product.badge}</span>}
         </div>
         <div className="product-detail-copy">
+          <p className="detail-fresh-badge"><span aria-hidden="true">✦</span> Freshly prepared</p>
           <h1>{product.name}</h1>
-          <p className="detail-eyebrow"><span>{product.category}</span><span aria-hidden="true">·</span><span>{product.weight}</span></p>
-          <div className="detail-pricing">
-            <p className="detail-price">{formatPrice(product.price)}</p>
-            {discount > 0 && (
-              <>
-                <del>{formatPrice(product.originalPrice)}</del>
-                <span className="detail-discount">Save {discount}%</span>
-              </>
-            )}
+          <p className="detail-eyebrow">{product.category} cut</p>
+          <p className="detail-description">{product.description}</p>
+          <div className="detail-assurances" aria-label="Product assurances">
+            <span><span aria-hidden="true">✓</span> Freshly selected</span>
+            <span><span aria-hidden="true">✓</span> Butcher prepared</span>
+            <span><span aria-hidden="true">✓</span> Local delivery</span>
           </div>
           <aside className="reward-offer-banner" aria-label="First-order reward">
             <span className="reward-offer-icon" aria-hidden="true">✦</span>
@@ -104,10 +119,25 @@ export default function ProductDetails() {
             </span>
             <a href="/rewards">View rewards <span aria-hidden="true">→</span></a>
           </aside>
-          <p className="detail-description">{product.description}</p>
-          <div className="detail-assurances">
-            <span><span aria-hidden="true">✓</span> Carefully selected</span>
-            <span><span aria-hidden="true">✓</span> Butcher prepared</span>
+          <div className="detail-pricing">
+            <div className="detail-weight-options" role="group" aria-label={`Choose weight for ${product.name}`}>
+              {[250, 500, 1000].map((weight) => (
+                <button
+                  aria-pressed={selectedWeight === weight}
+                  className={selectedWeight === weight ? "is-selected" : ""}
+                  key={weight}
+                  onClick={() => setSelectedWeight(weight)}
+                  type="button"
+                >
+                  {formatWeight(weight)}
+                </button>
+              ))}
+            </div>
+            <p className="detail-selected-price" aria-live="polite">
+              <span>{formatWeight(selectedWeight)} price</span>
+              <strong>{formatPrice(selectedPrice)}</strong>
+              {originalSelectedPrice !== null && <del>{formatPrice(originalSelectedPrice)}</del>}
+            </p>
           </div>
           {quantity > 0 ? (
             <div className="quantity-stepper detail-quantity-stepper" aria-label={`Quantity for ${product.name}`}>
@@ -116,8 +146,14 @@ export default function ProductDetails() {
               <button type="button" disabled={!cartReady} onClick={() => void setQuantity(product.id, quantity + 1)} aria-label={`Increase ${product.name} quantity`}>+</button>
             </div>
           ) : (
-            <button className="button button-primary detail-add-button" aria-label={`Add ${product.name} to basket`} disabled={!cartReady} onClick={() => addToCart(product)}>
-              Add
+            <button className="button button-primary detail-add-button" aria-label={`Customize ${product.name} before adding to basket`} disabled={!cartReady} onClick={() => setCustomizationOpen(true)}>
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <path d="M3 4h2l2.2 11.2a2 2 0 0 0 2 1.6h8.9a2 2 0 0 0 1.9-1.4L22 8H6" />
+                <circle cx="10" cy="21" r="1" />
+                <circle cx="18" cy="21" r="1" />
+              </svg>
+              <span>Add to cart</span>
+              <span aria-hidden="true">›</span>
             </button>
           )}
         </div>
@@ -133,6 +169,14 @@ export default function ProductDetails() {
           ))}
         </div>
       </section>
+      {customizationOpen && (
+        <ProductCustomizationModal
+          initialWeightGrams={selectedWeight}
+          onAdd={addToCart}
+          onClose={closeCustomization}
+          product={product}
+        />
+      )}
     </section>
   );
 }

@@ -27,6 +27,7 @@ import {
   toIsoDateOnly,
 } from "../components/admin/adminHelpers.js";
 import { getOrderTitle } from "../components/OrderProgress.jsx";
+import { describeCustomization } from "../utils/productCustomization.js";
 import { useAdminAuth } from "../hooks/useAdminAuth.js";
 import {
   deleteAdminProduct,
@@ -177,6 +178,7 @@ function OrdersTable({
                     order.items.map((item, index) => (
                       <span key={`${item.id || item.name}-${index}`}>
                         {item.name || "Product"} · {item.weight || item.kgs || "Pack"} × {item.quantity || 1}
+                        {item.customization && ` · ${describeCustomization(item.customization)}`}
                       </span>
                     ))
                   ) : (
@@ -1111,7 +1113,7 @@ export default function AdminDashboard() {
         formatDate(order.deliveryDate),
         order.fulfillment || "Pickup",
         order.address || "",
-        (order.items || []).map((item) => `${item.name} ${item.weight || ""} x${item.quantity || 1}`).join("; "),
+        (order.items || []).map((item) => `${item.name} ${item.weight || ""} x${item.quantity || 1}${item.customization ? ` (${describeCustomization(item.customization)})` : ""}`).join("; "),
         order.total || 0,
         order.status || "pending_confirmation",
         order.paymentStatus || "due",
